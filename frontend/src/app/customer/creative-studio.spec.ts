@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
 import { I18n } from '../shared/i18n';
+import { Api, PreparedTreatment } from '../shared/api';
+import { CreativePreviewCache } from './creative-preview-cache';
 import { CreativeStudio } from './creative-studio';
 
 const photos = '/api/sessions/current/photos';
@@ -37,8 +39,9 @@ const catalog = [
   } : {}),
 }));
 
-async function setUp() {
+async function setUp(prepared: PreparedTreatment[] | Promise<PreparedTreatment[]> = []) {
   TestBed.configureTestingModule({ providers: [provideTranslateService(), provideHttpClient(), provideHttpClientTesting()] });
+  const prepare = vi.spyOn(TestBed.inject(Api), 'prepareTreatments').mockImplementation(() => Promise.resolve(prepared));
   const fixture = TestBed.createComponent(CreativeStudio);
   fixture.componentRef.setInput('photo', { id: 'source', width: 60, height: 40, byte_size: 100 });
   const http = TestBed.inject(HttpTestingController);
@@ -64,10 +67,63 @@ async function setUp() {
       expect(button('Original').disabled).toBe(false);
     });
   };
-  return { fixture, http, element, button, completeTreatment };
+  return { fixture, http, element, button, completeTreatment, prepare };
 }
 
 describe('Creative Studio', () => {
+  it('keeps a completed selection when an older background preparation response arrives', async () => {
+    let finish!: (results: PreparedTreatment[]) => void;
+    const pending = new Promise<PreparedTreatment[]>(resolve => { finish = resolve; });
+    const { fixture, http, element, button, completeTreatment } = await setUp(pending);
+    button('The Film Frame').click();
+    await completeTreatment('film-frame', 'film');
+    finish([
+      { treatment: 'film-frame', result: { id: 'film', kind: 'creative', state: 'queued', detail: 'Waiting' } },
+      { treatment: 'portrait-atlas', result: { id: 'atlas', kind: 'creative', state: 'queued', detail: 'Waiting' } },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/creative/film/preview');
+    expect(fixture.componentInstance.treatments().find(item => item.id === 'film-frame')?.result?.state).toBe('completed');
+    expect(fixture.componentInstance.treatments().find(item => item.id === 'portrait-atlas')?.result?.state).toBe('queued');
+    http.verify();
+    fixture.destroy();
+  });
+
+  it('prepares the main filters without changing the selected original and prioritizes a queued choice', async () => {
+    const queued = { id: 'atlas', kind: 'creative' as const, state: 'queued' as const, detail: 'Waiting to prepare your photo.' };
+    const { fixture, http, element, button, prepare } = await setUp([{ treatment: 'portrait-atlas', result: queued }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(prepare).toHaveBeenCalledWith(fixture.componentInstance.photo(), 'treatment');
+    expect(button('Original').getAttribute('aria-pressed')).toBe('true');
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/source/preview');
+    button('Portrait Atlas').click();
+    const priority = http.expectOne(photos + '/creative');
+    expect(priority.request.body).toMatchObject({ treatment: 'portrait-atlas' });
+    priority.flush(queued);
+    await fixture.whenStable();
+    http.verify();
+    fixture.destroy();
+  });
+
+  it('uses a decoded in-memory preview on the first selection while retaining server download and delivery IDs', async () => {
+    const ready = { id: 'atlas', kind: 'creative' as const, state: 'completed' as const, detail: 'Your treatment is ready.' };
+    const { fixture, http, element, button } = await setUp([{ treatment: 'portrait-atlas', result: ready }]);
+    await fixture.whenStable();
+    const previews = fixture.debugElement.injector.get(CreativePreviewCache);
+    previews.urls.set(new Map([['creative:atlas', 'blob:prepared-atlas']]));
+    button('Portrait Atlas').click();
+    fixture.detectChanges();
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe('blob:prepared-atlas');
+    expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(photos + '/creative/atlas/download');
+    http.expectNone(request => request.method === 'POST');
+    http.expectOne(photos + '/print-jobs?asset_id=atlas&kind=creative').flush(null);
+    await fixture.whenStable();
+    http.verify();
+    fixture.destroy();
+  });
+
   it('selects the first Hazar frame when opening the collection and keeps the chosen frame when closing it', async () => {
     const { fixture, http, element, button, completeTreatment } = await setUp();
     const toggle = button('Hazar Frames');
@@ -78,6 +134,7 @@ describe('Creative Studio', () => {
     expect(element.querySelectorAll('.studio-frame-preview img').length).toBe(0);
     toggle.click();
     fixture.detectChanges();
+    expect(TestBed.inject(Api).prepareTreatments).toHaveBeenCalledWith(fixture.componentInstance.photo(), 'frame');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(frames.hidden).toBe(false);
     expect(Array.from(frames.querySelectorAll('button'), item => item.textContent.trim())).toEqual([

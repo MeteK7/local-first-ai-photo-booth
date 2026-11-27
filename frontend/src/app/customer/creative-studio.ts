@@ -4,6 +4,7 @@ import { PhoneDownloadAction } from './phone-download';
 import { PhotoPrintAction } from './photo-print';
 import { I18n, UiMessage } from '../shared/i18n';
 import { NewYearFramesButton } from './new-year-frames-button';
+import { CreativePreviewCache } from './creative-preview-cache';
 
 interface DisplayPhoto {
   id: string;
@@ -24,6 +25,7 @@ type FrameCategory = (typeof frameCollections)[number]['category'];
 @Component({
   selector: 'app-creative-studio',
   imports: [PhoneDownloadAction, PhotoPrintAction, NewYearFramesButton],
+  providers: [CreativePreviewCache],
   template: `
     <section class="session-result studio" aria-labelledby="studio-heading">
       <h2 id="studio-heading">{{ i18n.text('studio.creativeTitle') }}</h2>
@@ -118,6 +120,7 @@ type FrameCategory = (typeof frameCollections)[number]['category'];
 export class CreativeStudio implements OnInit, OnDestroy {
   protected readonly i18n = inject(I18n);
   private readonly api = inject(Api);
+  private readonly previews = inject(CreativePreviewCache);
   readonly photo = input.required<PhotoFile>();
   readonly sessionBusy = input(false);
   readonly treatments = signal<CreativeTreatment[]>([]);
@@ -153,15 +156,17 @@ export class CreativeStudio implements OnInit, OnDestroy {
     if (!treatment || result?.state !== 'completed') return null;
     return {
       id: result.id, kind: result.kind, name: this.treatmentName(treatment), filename: treatment.id + '.jpg',
-      preview: this.api.creativeUrl(result, 'preview'), download: this.api.creativeUrl(result, 'download'),
+      preview: this.previews.urls().get(this.previews.key(result)) ?? this.api.creativeUrl(result, 'preview'),
+      download: this.api.creativeUrl(result, 'download'),
     };
   });
   private timer?: ReturnType<typeof setTimeout>;
   private destroyed = false;
   private refreshing = false;
   private revision = 0;
+  private readonly prepared = new Set<NonNullable<CreativeTreatment['category']>>();
 
-  ngOnInit(): void { void this.refresh(); }
+  ngOnInit(): void { void this.refresh().then(() => this.prepare('treatment')); }
 
   protected toggleCollection(category: FrameCategory): void {
     if (this.sessionBusy() || this.deliveryPending()) return;
@@ -171,6 +176,7 @@ export class CreativeStudio implements OnInit, OnDestroy {
       const first = this.collections().find(collection => collection.category === category)?.items[0];
       if (first) void this.choose(first);
     }
+    if (open) void this.prepare(category);
   }
 
   selectOriginal(): void {
@@ -183,7 +189,8 @@ export class CreativeStudio implements OnInit, OnDestroy {
     if (this.sessionBusy() || this.deliveryPending()) return;
     this.selected.set(item.id);
     if (!item.category || item.category === 'treatment') this.openCollection.set(null);
-    if (this.requesting().has(item.id) || (item.result && item.result.state !== 'failed')) return;
+    if (item.result?.state === 'completed') this.previews.warm(item.result, true);
+    if (this.requesting().has(item.id) || item.result && item.result.state !== 'failed' && item.result.state !== 'queued') return;
     this.requestErrors.update(errors => ({ ...errors, [item.id]: undefined }));
     this.requesting.update(pending => new Set([...pending, item.id]));
     try {
@@ -191,6 +198,7 @@ export class CreativeStudio implements OnInit, OnDestroy {
       ++this.revision;
       this.treatments.update(items => items.map(treatment =>
         treatment.id === item.id ? { ...treatment, result } : treatment));
+      this.warmPreviews();
     } catch (error) {
       this.requestErrors.update(errors => ({
         ...errors, [item.id]: message(error, 'messages.treatmentRequest'),
@@ -208,7 +216,8 @@ export class CreativeStudio implements OnInit, OnDestroy {
     try {
       const treatments = await this.api.studio(this.photo());
       // A catalog response from before a successful POST must not replace the new result.
-      if (revision === this.revision) this.treatments.set(treatments);
+      if (!this.destroyed && revision === this.revision) this.treatments.set(treatments);
+      this.warmPreviews();
       this.catalogError.set(null);
       this.requestErrors.update(errors => Object.fromEntries(
         Object.entries(errors).filter(([id, error]) =>
@@ -219,6 +228,42 @@ export class CreativeStudio implements OnInit, OnDestroy {
     } finally {
       this.refreshing = false;
       this.watch();
+    }
+  }
+
+  private async prepare(category: NonNullable<CreativeTreatment['category']>): Promise<void> {
+    if (this.destroyed || this.prepared.has(category) || !this.treatments().length) return;
+    this.prepared.add(category);
+    const revision = this.revision;
+    try {
+      const prepared = await this.api.prepareTreatments(this.photo(), category);
+      if (this.destroyed) return;
+      const results = new Map(prepared.map(item => [item.treatment, item.result]));
+      this.treatments.update(items => items.map(item => {
+        const incoming = results.get(item.id), current = item.result;
+        if (!incoming || current && (revision !== this.revision ||
+            ['completed', 'failed', 'canceled'].includes(current.state) ||
+            current.state === 'processing' && incoming.state === 'queued')) return item;
+        return { ...item, result: incoming };
+      }));
+      // An older catalog poll must not erase newly prepared jobs or regress a selected result.
+      ++this.revision;
+      this.warmPreviews();
+    } catch {
+      this.prepared.delete(category);
+    } finally {
+      this.watch();
+    }
+  }
+
+  private warmPreviews(): void {
+    if (this.destroyed) return;
+    const selected = this.treatment()?.result;
+    if (selected) this.previews.warm(selected, true);
+    for (const item of this.treatments()) {
+      if (item.result && (!item.category || item.category === 'treatment' || item.category === this.openCollection())) {
+        this.previews.warm(item.result);
+      }
     }
   }
 
@@ -235,7 +280,7 @@ export class CreativeStudio implements OnInit, OnDestroy {
     clearTimeout(this.timer);
     if (!this.destroyed && this.treatments().some(item =>
       item.result?.state === 'queued' || item.result?.state === 'processing')) {
-      this.timer = setTimeout(() => void this.refresh(), 1000);
+      this.timer = setTimeout(() => void this.refresh(), 150);
     }
   }
 

@@ -182,6 +182,11 @@ export interface CreativeTreatment {
   preview_height?: number | null;
 }
 
+export interface PreparedTreatment {
+  treatment: string;
+  result: CreativeResult;
+}
+
 export function portraitFirst(
   a: { preview_width?: number | null; preview_height?: number | null },
   b: { preview_width?: number | null; preview_height?: number | null },
@@ -257,6 +262,11 @@ export class Api {
   applyTreatment(photo: PhotoFile, treatment: string) {
     return firstValueFrom(this.http.post<CreativeResult>(`${photos}/creative`, {
       asset_id: photo.id, treatment, locale: this.i18n.locale(),
+    }));
+  }
+  prepareTreatments(photo: PhotoFile, category: NonNullable<CreativeTreatment['category']>) {
+    return firstValueFrom(this.http.post<PreparedTreatment[]>(`${photos}/creative/prepare`, {
+      asset_id: photo.id, category, locale: this.i18n.locale(),
     }));
   }
   creativeUrl(result: CreativeResult, action: 'preview' | 'download') {
