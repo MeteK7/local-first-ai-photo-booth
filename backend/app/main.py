@@ -17,7 +17,7 @@ from app.admin import router as admin_router
 from app.ai_photos import router as legacy_effect_router
 from app.camera import Camera, CameraFailure, CameraStatus
 from app.config import Settings
-from app.creative import creative_worker, router as creative_router
+from app.creative import RenderQueue, creative_worker, router as creative_router
 from app.db import make_engine
 from app.downloads import delivery_listener, router as downloads_router
 from app.i18n import LocalizedError, UiMessage, camera_messages, legacy_messages
@@ -57,7 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             async with delivery_listener(settings, app.state.db) as base:
                 app.state.download_base = base
-                async with print_worker(settings, app.state.db), creative_worker(settings, app.state.db):
+                async with print_worker(settings, app.state.db), creative_worker(settings, app.state.db, app.state.creative_queue):
                     yield
         finally:
             camera.close()
@@ -70,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.login_throttle = LoginThrottle()
     app.state.camera = camera
+    app.state.creative_queue = RenderQueue()
     app.state.download_base = None
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 

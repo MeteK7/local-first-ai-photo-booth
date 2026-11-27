@@ -2,16 +2,18 @@
 
 import asyncio
 import logging
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from threading import Event, Lock
 from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, computed_field
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint, or_, select
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint, case, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +28,26 @@ from app.sessions import BoothSession, Experience, State
 router = APIRouter(prefix="/api/sessions/current/photos/creative", tags=["Creative Studio"])
 log = logging.getLogger("uvicorn.error")
 STALE_AFTER = timedelta(minutes=5)
+
+
+class RenderQueue:
+    """Wake the single renderer immediately and prioritize explicit customer choices."""
+
+    def __init__(self):
+        self.changed = Event()
+        self._priority: OrderedDict[UUID, None] = OrderedDict()
+        self._lock = Lock()
+
+    def wake(self, selected: UUID | None = None) -> None:
+        if selected is not None:
+            with self._lock:
+                self._priority[selected] = None
+                self._priority.move_to_end(selected, last=False)
+        self.changed.set()
+
+    def take_priority(self) -> UUID | None:
+        with self._lock:
+            return self._priority.popitem(last=False)[0] if self._priority else None
 
 
 class RenderState(StrEnum):
@@ -69,6 +91,12 @@ class RenderRequest(BaseModel):
     locale: Locale = DEFAULT_LOCALE
 
 
+class PrepareRequest(BaseModel):
+    asset_id: UUID
+    category: TreatmentCategory = "treatment"
+    locale: Locale = DEFAULT_LOCALE
+
+
 class RenderView(BaseModel):
     id: UUID
     kind: Literal["creative", "effect"]
@@ -90,6 +118,17 @@ class TreatmentView(BaseModel):
     preview: str | None = None
     preview_width: int | None = None
     preview_height: int | None = None
+
+
+class PreparedTreatment(BaseModel):
+    treatment: str
+    result: RenderView
+
+
+def queued_result(asset_id: UUID, treatment: str, locale: Locale) -> CreativeResult:
+    return CreativeResult(id=uuid4(), original_id=asset_id, treatment=treatment,
+                          version=CATALOG[treatment].version, state=RenderState.QUEUED,
+                          render_locale=locale, detail="Waiting to prepare your photo.", updated_at=datetime.now(UTC))
 
 
 def result_view(result: CreativeResult) -> RenderView:
@@ -157,9 +196,6 @@ def start_render(body: RenderRequest, request: Request, response: Response,
             CreativeResult.original_id == body.asset_id, CreativeResult.treatment == body.treatment,
             CreativeResult.version == treatment.version,
         ))
-        if result is not None and result.state != RenderState.FAILED:
-            response.status_code = 200
-            return result_view(result)
         if result is None and body.treatment == "classic-filter":
             legacy = classic_result(db, body.asset_id, request)
             if legacy:
@@ -167,14 +203,48 @@ def start_render(body: RenderRequest, request: Request, response: Response,
                 return legacy
         stored_file(request, "originals", body.asset_id)
         if result is None:
-            result = CreativeResult(id=uuid4(), original_id=body.asset_id, treatment=body.treatment,
-                                    version=treatment.version)
+            result = queued_result(body.asset_id, body.treatment, body.locale)
             db.add(result)
-        result.state = RenderState.QUEUED
-        result.render_locale = body.locale
-        result.detail = "Waiting to prepare your photo."
-        result.updated_at = datetime.now(UTC)
-        return result_view(result)
+        elif result.state == RenderState.FAILED:
+            result.state = RenderState.QUEUED
+            result.render_locale = body.locale
+            result.detail = "Waiting to prepare your photo."
+            result.updated_at = datetime.now(UTC)
+        else:
+            response.status_code = 200
+        view = result_view(result)
+    # Notify only after commit, so an idle worker can see the newly queued row.
+    if view.state == RenderState.QUEUED:
+        request.app.state.creative_queue.wake(view.id)
+    return view
+
+
+@router.post("/prepare", response_model=list[PreparedTreatment], status_code=202)
+def prepare(body: PrepareRequest, request: Request, booth_customer: str | None = Cookie(default=None)):
+    prepared = []
+    with request.app.state.db.begin() as db:
+        session = studio_session(db, booth_customer, lock=True)
+        require_result(db, session.id, body.asset_id, "original")
+        stored_file(request, "originals", body.asset_id)
+        for key, recipe in CATALOG.items():
+            if recipe.category != body.category:
+                continue
+            result = db.scalar(select(CreativeResult).where(
+                CreativeResult.original_id == body.asset_id, CreativeResult.treatment == key,
+                CreativeResult.version == recipe.version,
+            ))
+            if result is None:
+                legacy = classic_result(db, body.asset_id, request) if key == "classic-filter" else None
+                if legacy:
+                    prepared.append(PreparedTreatment(treatment=key, result=legacy))
+                    continue
+                result = queued_result(body.asset_id, key, body.locale)
+                db.add(result)
+            # Background preparation never retries a failed job without an explicit selection.
+            prepared.append(PreparedTreatment(treatment=key, result=result_view(result)))
+    if any(item.result.state == RenderState.QUEUED for item in prepared):
+        request.app.state.creative_queue.wake()
+    return prepared
 
 
 def creative_owner_query(result_id: UUID):
@@ -207,32 +277,38 @@ def download(result_id: UUID, request: Request, booth_customer: str | None = Coo
                         filename="creative-studio.jpg")
 
 
-def claim_result(sessions) -> CreativeResult | None:
+def claim_result(sessions, queue: RenderQueue | None = None) -> CreativeResult | None:
     now = datetime.now(UTC)
     with sessions.begin() as db:
-        result = db.scalar(select(CreativeResult).where(or_(
-            CreativeResult.state == RenderState.QUEUED,
-            (CreativeResult.state == RenderState.PROCESSING) & (CreativeResult.updated_at < now - STALE_AFTER),
-        )).order_by(CreativeResult.updated_at, CreativeResult.id).limit(1).with_for_update(skip_locked=True))
-        if result is None:
-            return None
-        result.updated_at = now
-        if result.state == RenderState.PROCESSING:
-            result.state, result.detail = RenderState.FAILED, "Processing was interrupted. You can try again."
-            return None
-        original = db.get(OriginalPhoto, result.original_id)
-        session = db.get(BoothSession, original.session_id)
-        if session.state != State.ACTIVE or session.expires_at <= now:
-            result.state, result.detail = RenderState.CANCELED, "The photo session ended."
-            return None
-        result.state, result.detail = RenderState.PROCESSING, "Preparing your photo…"
-        return result
+        while True:
+            priority = queue.take_priority() if queue else None
+            query = select(CreativeResult).where(or_(
+                CreativeResult.state == RenderState.QUEUED,
+                (CreativeResult.state == RenderState.PROCESSING) & (CreativeResult.updated_at < now - STALE_AFTER),
+            ))
+            if priority is not None:
+                query = query.order_by(case((CreativeResult.id == priority, 0), else_=1))
+            result = db.scalar(query.order_by(CreativeResult.updated_at, CreativeResult.id)
+                               .limit(1).with_for_update(skip_locked=True))
+            if result is None:
+                return None
+            result.updated_at = now
+            if result.state == RenderState.PROCESSING:
+                result.state, result.detail = RenderState.FAILED, "Processing was interrupted. You can try again."
+                continue
+            original = db.get(OriginalPhoto, result.original_id)
+            session = db.get(BoothSession, original.session_id)
+            if session.state != State.ACTIVE or session.expires_at <= now:
+                result.state, result.detail = RenderState.CANCELED, "The photo session ended."
+                continue
+            result.state, result.detail = RenderState.PROCESSING, "Preparing your photo…"
+            return result
 
 
-def run_render(settings, sessions) -> None:
-    result = claim_result(sessions)
+def run_render(settings, sessions, queue: RenderQueue | None = None) -> bool:
+    result = claim_result(sessions, queue)
     if result is None:
-        return
+        return False
     dimensions = None
     try:
         path = asset_path(settings.data_root, "originals", result.original_id)
@@ -252,26 +328,29 @@ def run_render(settings, sessions) -> None:
             if state == RenderState.COMPLETED:
                 current.width, current.height = dimensions
                 current.byte_size = len(jpeg)
+    return True
 
 
 @asynccontextmanager
-async def creative_worker(settings, sessions):
+async def creative_worker(settings, sessions, queue: RenderQueue | None = None):
+    queue = queue or RenderQueue()
     stopped = asyncio.Event()
 
     async def run():
         while not stopped.is_set():
+            queue.changed.clear()
             try:
-                await asyncio.to_thread(run_render, settings, sessions)
+                if await asyncio.to_thread(run_render, settings, sessions, queue):
+                    continue
             except SQLAlchemyError as exc:
                 log.warning("Could not update the Creative Studio queue (%s).", type(exc).__name__)
-            try:
-                await asyncio.wait_for(stopped.wait(), timeout=1)
-            except TimeoutError:
-                pass
+            # The timeout only recovers externally queued work; normal requests wake this immediately.
+            await asyncio.to_thread(queue.changed.wait, 1)
 
     task = asyncio.create_task(run())
     try:
         yield
     finally:
         stopped.set()
+        queue.wake()
         await task
