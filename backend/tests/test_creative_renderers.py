@@ -120,6 +120,84 @@ def test_colorful_2027_removes_black_opening_but_preserves_white_and_decorations
         assert artwork.getpixel((512, 0))[3] == 255
 
 
+def test_colorful_landscape_preserves_original_pixels_and_only_two_transparent_openings():
+    with Image.open(ARTWORK / "new-year-colorful-2027-landscape.png") as artwork:
+        assert artwork.mode == "RGBA" and artwork.size == (1536, 1024)
+        with artwork.convert("RGB") as rgb:
+            assert sha256(rgb.tobytes()).hexdigest() == "7f28cac310fb46bacb0c986564ec6d9315c5c11a0cefd0de687954f8c2b112f9"
+        with artwork.getchannel("A") as alpha, ImageChops.invert(alpha) as transparency:
+            # All non-opaque pixels must belong to the central window or the small bottom gap.
+            with transparency.point(lambda value: 255 if value else 0) as regions:
+                for seed in ((768, 512), (768, 930)):
+                    assert regions.getpixel(seed) == 255
+                    ImageDraw.floodfill(regions, seed, 128)
+                with regions.point(lambda value: 255 if value == 255 else 0) as unexpected:
+                    assert unexpected.getbbox() is None
+            with transparency.copy() as exterior:
+                exterior.paste(0, (226, 154, 1364, 852))
+                exterior.paste(0, (555, 912, 928, 994))
+                assert exterior.getbbox() is None
+            for point in ((768, 512), (600, 450), (1000, 450), (768, 925), (700, 945)):
+                assert alpha.getpixel(point) == 0
+            with alpha.crop((615, 800, 930, 905)) as numerals:
+                assert numerals.getextrema() == (255, 255)
+            # Header/exterior whites, ornament zigzag, tree ornaments, numerals, and orange hill.
+            for point in ((768, 80), (500, 100), (1200, 100), (50, 600), (1500, 600),
+                          (90, 265), (278, 685), (267, 789), (324, 795), (225, 854),
+                          (353, 899), (1317, 706), (1288, 782), (1290, 855),
+                          (820, 850), (768, 960)):
+                assert alpha.getpixel(point) == 255
+            with (artwork.getchannel("R") as red, artwork.getchannel("G") as green,
+                  artwork.getchannel("B") as blue, ImageChops.lighter(red, green) as warm,
+                  ImageChops.lighter(warm, blue) as peak, ImageChops.darker(red, green) as cool,
+                  ImageChops.darker(cool, blue) as low, ImageChops.subtract(peak, low) as saturation,
+                  saturation.point(lambda value: 255 if value > 20 else 0) as colored,
+                  ImageChops.multiply(colored, transparency) as damaged):
+                assert damaged.getbbox() is None
+
+
+def test_colorful_landscape_places_the_photo_behind_both_openings():
+    name = "new-year-colorful-2027-landscape"
+    with Image.new("RGB", (1536, 1024), (45, 65, 77)) as source, BytesIO() as jpeg:
+        source.save(jpeg, "JPEG")
+        with Image.open(BytesIO(render(name, CATALOG[name].version, jpeg.getvalue(), SEED))) as photo:
+            assert photo.size == (1536, 1024)
+            for point in ((768, 512), (768, 925), (700, 945)):
+                assert all(abs(actual - expected) <= 4 for actual, expected in
+                           zip(photo.getpixel(point), (45, 65, 77), strict=True))
+            assert min(photo.getpixel((768, 80))) >= 235
+
+
+@pytest.mark.parametrize(("name", "original_rgb", "protected", "clear"), [
+    ("new-year-new-horizons-portrait", "27c5758102504c20b081a2c5fdacfd45c891c1dfdd15fb3617b337dc3c72df6e",
+     ((512, 100), (512, 200), (104, 440), (250, 335), (860, 250), (680, 182),
+      (75, 691), (978, 51), (911, 1360), (300, 1210), (512, 1450)),
+     ((512, 768), (512, 512), (300, 700), (750, 700), (512, 1100))),
+    ("new-year-sunrise-journey-portrait", "4ad5d9025e14a569afb79a8bcaa47a58ea0a6ab90fd598779f2eb0a9a7aa4d5e",
+     ((512, 100), (590, 270), (100, 150), (50, 470), (60, 720), (500, 1450),
+      (865, 1065), (900, 1166), (844, 1260), (512, 1100), (512, 1220), (900, 660)),
+     ((512, 768), (512, 512), (300, 700), (750, 700))),
+])
+def test_new_portrait_openings_preserve_source_pixels_and_decorative_whites(name, original_rgb, protected, clear):
+    with Image.open(ARTWORK / f"{name}.png") as artwork:
+        assert artwork.mode == "RGBA" and artwork.size == (1024, 1536)
+        with artwork.convert("RGB") as rgb:
+            assert sha256(rgb.tobytes()).hexdigest() == original_rgb
+        with artwork.getchannel("A") as alpha, ImageChops.invert(alpha) as holes:
+            box = NEW_YEAR_PHOTO_BOXES[name]
+            assert holes.getbbox() == box
+            for point in protected:
+                assert alpha.getpixel(point) == 255
+            for point in clear:
+                assert alpha.getpixel(point) == 0
+            with alpha.point(lambda value: 255 if value < 255 else 0) as regions:
+                ImageDraw.floodfill(regions, (512, 768), 128)
+                with regions.point(lambda value: 255 if value == 255 else 0) as unexpected:
+                    assert unexpected.getbbox() is None
+            with alpha.crop((0, 0, 1024, box[1])) as header, alpha.crop((0, box[3], 1024, 1536)) as footer:
+                assert header.getextrema() == footer.getextrema() == (255, 255)
+
+
 @pytest.mark.parametrize("name", NEW_YEAR_PHOTO_BOXES)
 def test_offset_new_year_window_keeps_the_subject_centered_and_preserves_decorations(name):
     with Image.new("RGB", (800, 800), "#2d414d") as source, BytesIO() as jpeg:
