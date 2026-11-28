@@ -40,6 +40,94 @@
       ],
       "prompt": "Use case: background-extraction. Edit target: the attached portrait artwork 'Enlarged Colorful 2027 Celebration.png', native dimensions 1023x1538. Produce an aligned transparent PNG photo-frame overlay. Remove ONLY the black/near-black middle photo-placeholder background, including its black gaps between the colorful decorations. Keep ALL white, ivory, cream, pastel and light decorative backgrounds COMPLETELY OPAQUE. The white header behind the fireworks and bells, white holes above the black region inside the 2027 digits, pale outer corners, and every colorful decoration must remain opaque. Do not remove white or cream anywhere. Keep colored 2027 text, balloons, balloon strings, stars, snowflakes, confetti, trees, gifts and ribbons exactly intact at their original positions and colors. Preserve any thin black outer canvas border; the removable area is the black photo opening connected to the center. Use crisp antialiased silhouette boundaries, no broad blur, no translucent vignette, no glow, no color fade or redesign. Do not add checkerboard or another placeholder: the black middle must be real alpha-zero transparency. Preserve full original alignment and canvas size if possible. Change only the black photo opening; leave the outer white decoration opaque.",
       "method": "Built-in imagegen supplies only the black photo-opening mask. Only that mask is aligned to the original 1023x1538 canvas; all supplied RGB pixels are retained exactly. White, cream and colored decoration pixels are protected and remain fully opaque. Only the black/near-black center can become transparent, with edge antialiasing. The thin outer black canvas border remains opaque."
+    },
+    {
+      "artwork": "new-year-colorful-2027-landscape",
+      "source": "Colorful 2027 Festive Photo Booth Frame.png",
+      "native_size": [
+        1536,
+        1024
+      ],
+      "source_sha256": "df419d8c5e9f3fadf58901cd3dd4da7b6b5c608325d3b7de9c61ddd994109573",
+      "source_rgb_sha256": "7f28cac310fb46bacb0c986564ec6d9315c5c11a0cefd0de687954f8c2b112f9",
+      "prompt": "Use case: background-extraction. Asset type: production photo-booth PNG overlay. Image 1 is the EDIT TARGET, the supplied 'Colorful 2027 Festive Photo Booth Frame.png', exactly 1536x1024 landscape. Change ONLY the alpha channel in TWO specified areas: (1) the large empty CENTRAL PHOTO OPENING inside the ring of festive decorations, below the upper fireworks and between the side decorations, ending above the red 2027 banner; (2) the small BOTTOM-CENTER WHITE GAP directly BETWEEN the lower curved edge of the red '2027' ribbon banner and the orange/yellow decorative hill at the bottom, around x=600..940,y=915..995. Both intended openings must be genuine alpha-zero transparency, not black, gray, white, or printed checkerboard. Preserve ALL other white/cream background areas fully OPAQUE, including the outer background surrounding and between the exterior decorations, the top header behind the fireworks/bells/ornaments, the white zigzag on the red bauble, the white '2027' numerals, white bow interiors, and the white circles on the Christmas trees. The main opening must stay inside the decorative frame; do NOT globally remove white or cream and do not make the outside perimeter transparent. Preserve every colorful decoration and every piece of confetti, snowflake, star, balloon/string, tree, gift, bell, fireworks, ribbon, and the yellow/orange hill. Do not remove, redraw, reposition, crop, resize, recolor, distort or add any elements. Retain the exact original alignment, layout, colors, and 1536x1024 dimensions. Keep clean precise opening contours with minimal edge antialiasing, no broad translucent haze or vignette. The only allowed transparent pixels belong to the two requested interior openings; the rest of the canvas, especially all other whites, stays fully opaque.",
+      "method": "Only the connected central opening and bottom-center gap are retained from the generated alpha. Outer areas are fully opaque; colored and shaded source pixels are protected. All original RGB pixels are retained exactly, with no resizing, redrawing or color changes. The photograph spans the full canvas behind both openings.",
+      "opening_seeds": [
+        [
+          768,
+          512
+        ],
+        [
+          768,
+          930
+        ]
+      ],
+      "opening_bounds": [
+        [
+          226,
+          154,
+          1364,
+          852
+        ],
+        [
+          555,
+          912,
+          928,
+          994
+        ]
+      ]
+    },
+    {
+      "artwork": "new-year-new-horizons-portrait",
+      "source": "happy_new_year_2027_poster.png",
+      "native_size": [
+        1024,
+        1536
+      ],
+      "source_sha256": "34faf2e54eaf4478e4420803d8f3c6cd1e3f76ae566385e8beefe48cade0b586",
+      "source_rgb_sha256": "27c5758102504c20b081a2c5fdacfd45c891c1dfdd15fb3617b337dc3c72df6e",
+      "prompt": "Use case: background-extraction. Edit target: the supplied happy_new_year_2027_poster.png, a 1024x1536 portrait New Year illustration. Produce a production RGBA photo-booth overlay at exactly 1024x1536, perfectly aligned with the source. Make ONLY the large empty central NAVY-BLUE photo area transparent, in the interior below the 'Happy New Year' heading, between the paper plane/side decorations and the rainbow arch, and above the diagonal red '2027' banner. Keep the outer navy-blue background around the decorative border and behind the heading and lower corners FULLY OPAQUE; do not globally remove navy blue. Keep every letter, all of the cream and gold text, the complete paper plane and golden loop, the sunrise/rainbow arch and winding road, all cream clouds and foliage, every star, ribbon, leaf, flower, and piece of confetti opaque and unchanged. Cut only empty interior background; colored decorations that overlap the opening must remain intact. Use a clean opening boundary following the inner decorative arrangement, with minimal antialiasing and no opaque placeholder or translucent vignette. Deliver genuine alpha-zero transparency, not a black/white/checkerboard fill. Do not redraw, reposition, crop, resize, recolor, blur, distort or add anything. Retain exact original composition, dimensions and every decorative element.",
+      "method": "Generated alpha identifies only the connected central photo opening. All original RGB pixels are retained exactly. Color protection keeps the supplied decorations opaque, including cream text, clouds, ribbon interiors, signpost symbols, and the bottom road. The source is never resized or redrawn.",
+      "opening_seeds": [
+        [
+          512,
+          768
+        ]
+      ],
+      "opening_bounds": [
+        [
+          0,
+          169,
+          1024,
+          1292
+        ]
+      ]
+    },
+    {
+      "artwork": "new-year-sunrise-journey-portrait",
+      "source": "Happy New Year 2027 Photo Booth Frame.png",
+      "native_size": [
+        1024,
+        1536
+      ],
+      "source_sha256": "bfb9ea01bc1c972798ae8331832beb3faecae93392edd8d34a14eb4ff1f41881",
+      "source_rgb_sha256": "4ad5d9025e14a569afb79a8bcaa47a58ea0a6ab90fd598779f2eb0a9a7aa4d5e",
+      "prompt": "Use case: background-extraction. Edit target: the supplied Happy New Year 2027 Photo Booth Frame.png, exactly 1024x1536 portrait. Produce a perfectly aligned RGBA photo-booth overlay. Make ONLY the large central CREAM-COLORED PHOTO OPENING transparent: the pale empty circle/arched window below the 'Happy New Year 2027' header and behind the foreground decorations. Follow the existing cream window's silhouette, including its blank spaces around the colored sunrise rays, while preserving ALL overlapping colorful artwork. Keep every other cream/white area OPAQUE: the Happy New Year lettering, the cream 2, the balloon's cream panel, the upper-left cream cloud at about x=0..170,y=415..520, the cream interior of the pink ribbon loop at the left around y=680..760, cream signpost symbols, all stars, and the complete winding cream road through the hills at the bottom. Do not turn any outside navy background transparent. Preserve the top header and all hot-air balloon, fireworks, ribbons, purple clouds, foliage, orange flag, colored signpost, sun/rays, hills, flower and text exactly as supplied. Only the intended central photo area becomes genuine alpha-zero transparency. Minimal contour antialiasing only; no broad fades, glow, matte, vignette, or black/white/checkerboard placeholder. Preserve the exact 1024x1536 dimensions, original alignment, colors, layout, illustrations and lettering; no redrawing, cropping, scaling, distortion or additions.",
+      "method": "Generated alpha identifies only the connected central photo opening. All original RGB pixels are retained exactly. Color protection keeps the supplied decorations opaque, including cream text, clouds, ribbon interiors, signpost symbols, and the bottom road. The source is never resized or redrawn.",
+      "opening_seeds": [
+        [
+          512,
+          768
+        ]
+      ],
+      "opening_bounds": [
+        [
+          0,
+          419,
+          1024,
+          1370
+        ]
+      ]
     }
   ]
 }
