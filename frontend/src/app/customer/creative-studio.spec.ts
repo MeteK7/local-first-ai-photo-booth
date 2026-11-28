@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
 import { I18n } from '../shared/i18n';
+import { Api, PreparedTreatment } from '../shared/api';
+import { CreativePreviewCache } from './creative-preview-cache';
 import { CreativeStudio } from './creative-studio';
 
 const photos = '/api/sessions/current/photos';
@@ -22,12 +24,15 @@ const catalog = [
   { id: 'new-year-pine-cones-portrait', name: 'Festive Pine Cones · Portrait', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-fireworks-portrait', name: 'Fireworks Celebration · Portrait', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-colorful-2027-portrait', name: 'Colorful 2027 · Portrait', description: '', category: 'new-year-frame', result: null },
+  { id: 'new-year-new-horizons-portrait', name: 'New Horizons · Portrait', description: '', category: 'new-year-frame', result: null },
+  { id: 'new-year-sunrise-journey-portrait', name: 'Sunrise Journey · Portrait', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-winter-garland-landscape', name: 'Winter Garland · Landscape', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-winter-drive-blue-landscape', name: 'Winter Drive · Blue Car', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-winter-drive-red-landscape', name: 'Winter Drive · Red Car', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-bright-blue-landscape', name: 'Bright Blue · 2027', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-vibrant-2027-landscape', name: 'Vibrant Celebration · 2027', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-cozy-winter-landscape', name: 'Cozy Winter · 2027', description: '', category: 'new-year-frame', result: null },
+  { id: 'new-year-colorful-2027-landscape', name: 'Colorful 2027 · Landscape', description: '', category: 'new-year-frame', result: null },
 ].map(item => ({
   ...item,
   ...(item.category ? {
@@ -37,8 +42,9 @@ const catalog = [
   } : {}),
 }));
 
-async function setUp() {
+async function setUp(prepared: PreparedTreatment[] | Promise<PreparedTreatment[]> = []) {
   TestBed.configureTestingModule({ providers: [provideTranslateService(), provideHttpClient(), provideHttpClientTesting()] });
+  const prepare = vi.spyOn(TestBed.inject(Api), 'prepareTreatments').mockImplementation(() => Promise.resolve(prepared));
   const fixture = TestBed.createComponent(CreativeStudio);
   fixture.componentRef.setInput('photo', { id: 'source', width: 60, height: 40, byte_size: 100 });
   const http = TestBed.inject(HttpTestingController);
@@ -64,10 +70,63 @@ async function setUp() {
       expect(button('Original').disabled).toBe(false);
     });
   };
-  return { fixture, http, element, button, completeTreatment };
+  return { fixture, http, element, button, completeTreatment, prepare };
 }
 
 describe('Creative Studio', () => {
+  it('keeps a completed selection when an older background preparation response arrives', async () => {
+    let finish!: (results: PreparedTreatment[]) => void;
+    const pending = new Promise<PreparedTreatment[]>(resolve => { finish = resolve; });
+    const { fixture, http, element, button, completeTreatment } = await setUp(pending);
+    button('The Film Frame').click();
+    await completeTreatment('film-frame', 'film');
+    finish([
+      { treatment: 'film-frame', result: { id: 'film', kind: 'creative', state: 'queued', detail: 'Waiting' } },
+      { treatment: 'portrait-atlas', result: { id: 'atlas', kind: 'creative', state: 'queued', detail: 'Waiting' } },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/creative/film/preview');
+    expect(fixture.componentInstance.treatments().find(item => item.id === 'film-frame')?.result?.state).toBe('completed');
+    expect(fixture.componentInstance.treatments().find(item => item.id === 'portrait-atlas')?.result?.state).toBe('queued');
+    http.verify();
+    fixture.destroy();
+  });
+
+  it('prepares the main filters without changing the selected original and prioritizes a queued choice', async () => {
+    const queued = { id: 'atlas', kind: 'creative' as const, state: 'queued' as const, detail: 'Waiting to prepare your photo.' };
+    const { fixture, http, element, button, prepare } = await setUp([{ treatment: 'portrait-atlas', result: queued }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(prepare).toHaveBeenCalledWith(fixture.componentInstance.photo(), 'treatment');
+    expect(button('Original').getAttribute('aria-pressed')).toBe('true');
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/source/preview');
+    button('Portrait Atlas').click();
+    const priority = http.expectOne(photos + '/creative');
+    expect(priority.request.body).toMatchObject({ treatment: 'portrait-atlas' });
+    priority.flush(queued);
+    await fixture.whenStable();
+    http.verify();
+    fixture.destroy();
+  });
+
+  it('uses a decoded in-memory preview on the first selection while retaining server download and delivery IDs', async () => {
+    const ready = { id: 'atlas', kind: 'creative' as const, state: 'completed' as const, detail: 'Your treatment is ready.' };
+    const { fixture, http, element, button } = await setUp([{ treatment: 'portrait-atlas', result: ready }]);
+    await fixture.whenStable();
+    const previews = fixture.debugElement.injector.get(CreativePreviewCache);
+    previews.urls.set(new Map([['creative:atlas', 'blob:prepared-atlas']]));
+    button('Portrait Atlas').click();
+    fixture.detectChanges();
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe('blob:prepared-atlas');
+    expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(photos + '/creative/atlas/download');
+    http.expectNone(request => request.method === 'POST');
+    http.expectOne(photos + '/print-jobs?asset_id=atlas&kind=creative').flush(null);
+    await fixture.whenStable();
+    http.verify();
+    fixture.destroy();
+  });
+
   it('selects the first Hazar frame when opening the collection and keeps the chosen frame when closing it', async () => {
     const { fixture, http, element, button, completeTreatment } = await setUp();
     const toggle = button('Hazar Frames');
@@ -78,6 +137,7 @@ describe('Creative Studio', () => {
     expect(element.querySelectorAll('.studio-frame-preview img').length).toBe(0);
     toggle.click();
     fixture.detectChanges();
+    expect(TestBed.inject(Api).prepareTreatments).toHaveBeenCalledWith(fixture.componentInstance.photo(), 'frame');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(frames.hidden).toBe(false);
     expect(Array.from(frames.querySelectorAll('button'), item => item.textContent.trim())).toEqual([
@@ -233,6 +293,9 @@ describe('Creative Studio', () => {
     ['Festive Pine Cones · Portrait', 'new-year-pine-cones-portrait'],
     ['Fireworks Celebration · Portrait', 'new-year-fireworks-portrait'],
     ['Colorful 2027 · Portrait', 'new-year-colorful-2027-portrait'],
+    ['Colorful 2027 · Landscape', 'new-year-colorful-2027-landscape'],
+    ['New Horizons · Portrait', 'new-year-new-horizons-portrait'],
+    ['Sunrise Journey · Portrait', 'new-year-sunrise-journey-portrait'],
   ])('opens the New Year collection and selects %s', async (label, treatment) => {
     const { fixture, http, element, button, completeTreatment } = await setUp();
     const newYear = button('New Year Frames');
@@ -246,16 +309,18 @@ describe('Creative Studio', () => {
     expect(newYear.getAttribute('aria-expanded')).toBe('true');
     expect(frames.hidden).toBe(false);
     const thumbnails = Array.from(frames.querySelectorAll<HTMLImageElement>('.studio-frame-preview img'));
-    expect(thumbnails.length).toBe(11);
+    expect(thumbnails.length).toBe(14);
     expect(thumbnails.every(image => image.getAttribute('src')?.includes('/frames/new-year-'))).toBe(true);
     expect(thumbnails.map(image => Number(image.width) > Number(image.height))).toEqual([
-      false, false, false, false, false, true, true, true, true, true, true,
+      false, false, false, false, false, false, false, true, true, true, true, true, true, true,
     ]);
     expect(Array.from(frames.querySelectorAll('button'), item => item.textContent.trim())).toEqual([
       'Golden Midnight · Portrait', 'Ornate 2027 · Portrait', 'Festive Pine Cones · Portrait',
-      'Fireworks Celebration · Portrait', 'Colorful 2027 · Portrait', 'Winter Garland · Landscape',
+      'Fireworks Celebration · Portrait', 'Colorful 2027 · Portrait', 'New Horizons · Portrait',
+      'Sunrise Journey · Portrait', 'Winter Garland · Landscape',
       'Winter Drive · Blue Car', 'Winter Drive · Red Car',
       'Bright Blue · 2027', 'Vibrant Celebration · 2027', 'Cozy Winter · 2027',
+      'Colorful 2027 · Landscape',
     ]);
     await completeTreatment('new-year-golden-midnight-portrait', 'golden');
     expect(button('Golden Midnight · Portrait').getAttribute('aria-pressed')).toBe('true');

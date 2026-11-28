@@ -66,7 +66,7 @@ For a camera-free booth check, set `PHOTOBOOTH_CAMERA_ENABLED=0` for the server 
 
 ## Use Creative Studio
 
-Take a **Single photo** and choose **Portrait Atlas**, **Parallel Portrait**, **The Film Frame**, or **Classic Filter** in **Creative Studio**. The booth renders each treatment locally from the same original. Choose **Original** to return to the camera JPEG. The download and print controls apply to the version in the preview. **AI Preview** shows **Coming Soon**. See `docs/testing/creative-studio.md` for the local rendering and verification details.
+Take a **Single photo** and choose **Portrait Atlas**, **Parallel Portrait**, **The Film Frame**, or **Classic Filter** in **Creative Studio**. The booth prepares these treatments locally in the background while showing the original, and preloads their finished previews for fast first selections. Opening a frame collection also prepares its designs, with the customer's selected design taking priority. Choose **Original** to return to the camera JPEG. The download and print controls apply to the version in the preview. **AI Preview** shows **Coming Soon**. See `docs/testing/creative-studio.md` for the local rendering and verification details.
 
 ## Download on a phone
 

@@ -26,6 +26,8 @@ NEW_YEAR_PHOTO_BOXES = {
     "new-year-pine-cones-portrait": (120, 339, 809, 1134),
     "new-year-fireworks-portrait": (0, 0, 1024, 1536),
     "new-year-colorful-2027-portrait": (0, 0, 1023, 1538),
+    "new-year-new-horizons-portrait": (0, 169, 1024, 1292),
+    "new-year-sunrise-journey-portrait": (0, 419, 1024, 1370),
 }
 
 
@@ -340,6 +342,7 @@ for artwork in (
     "new-year-winter-drive-blue-landscape",
     "new-year-winter-drive-red-landscape",
     *NEW_YEAR_PHOTO_BOXES,
+    "new-year-colorful-2027-landscape",
 ):
     key = f"studio.treatment.{artwork}"
     with Image.open(ARTWORK / f"{artwork}.png", formats=("PNG",)) as overlay:

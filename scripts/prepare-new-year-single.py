@@ -12,7 +12,7 @@ import argparse
 from pathlib import Path
 from shutil import copyfile
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 MASKS = Path(__file__).with_name("new-year-single-masks")
@@ -23,11 +23,20 @@ SOURCES = {
     "new-year-pine-cones-portrait": "Festive New Year Frame with Pine Cones.png",
     "new-year-fireworks-portrait": "2027 Celebration Beneath Fireworks (1).png",
     "new-year-colorful-2027-portrait": "Enlarged Colorful 2027 Celebration.png",
+    "new-year-colorful-2027-landscape": "Colorful 2027 Festive Photo Booth Frame.png",
+    "new-year-new-horizons-portrait": "happy_new_year_2027_poster.png",
+    "new-year-sunrise-journey-portrait": "Happy New Year 2027 Photo Booth Frame.png",
 }
 SIZE = (1536, 1024)
 PINE_CONES = "new-year-pine-cones-portrait"
 PINE_CONES_OPENING = (120, 339, 809, 1134)
 COLORFUL_2027 = "new-year-colorful-2027-portrait"
+COLORFUL_LANDSCAPE = "new-year-colorful-2027-landscape"
+COLORFUL_LANDSCAPE_OPENINGS = ((768, 512), (768, 930))
+PORTRAIT_OPENINGS = {
+    "new-year-new-horizons-portrait": "navy",
+    "new-year-sunrise-journey-portrait": "cream",
+}
 
 
 def pine_cones_alpha(source, generated):
@@ -69,6 +78,66 @@ def black_opening_alpha(source, generated):
     return alpha
 
 
+def selected_openings(alpha, seeds):
+    """Retain only the transparent components containing the requested openings."""
+    with alpha.point(lambda value: 255 if value < 255 else 0) as regions:
+        for seed in seeds:
+            if regions.getpixel(seed) != 255:
+                raise ValueError(f"The requested opening is missing at {seed}")
+            ImageDraw.floodfill(regions, seed, 128)
+        with (regions.point(lambda value: 255 if value == 128 else 0) as selected,
+              Image.new("L", alpha.size, 255) as opaque):
+            return Image.composite(alpha, opaque, selected)
+
+
+def colorful_landscape_alpha(source, generated):
+    """Cut the two interior gaps, keeping exterior whites and all colored artwork opaque."""
+    with generated.point(lambda value: 0 if value < 16 else 255 if value >= 240 else value) as cleaned:
+        opening = selected_openings(cleaned, COLORFUL_LANDSCAPE_OPENINGS)
+    with (source.getchannel("R") as red, source.getchannel("G") as green,
+          source.getchannel("B") as blue, ImageChops.lighter(red, green) as warm,
+          ImageChops.lighter(warm, blue) as peak, ImageChops.darker(red, green) as cool,
+          ImageChops.darker(cool, blue) as low, ImageChops.subtract(peak, low) as saturation,
+          saturation.point(lambda value: 255 if value > 20 else 0) as colored,
+          low.point(lambda value: 255 if value < 220 else 0) as shaded,
+          ImageChops.lighter(colored, shaded) as protected,
+          ImageChops.lighter(opening, protected) as alpha):
+        final = selected_openings(alpha, COLORFUL_LANDSCAPE_OPENINGS)
+    opening.close()
+    return final
+
+
+def portrait_opening_alpha(source, generated, *, navy):
+    """Use only the central opening and protect decorations in their original colors."""
+    with generated.point(lambda value: 0 if value < 16 else 255 if value >= 240 else value) as cleaned:
+        opening = selected_openings(cleaned, ((512, 768),))
+    with (source.getchannel("R") as red, source.getchannel("G") as green,
+          source.getchannel("B") as blue):
+        if navy:
+            with (red.point(lambda value: 255 if value <= 32 else 0) as dark_red,
+                  green.point(lambda value: 255 if 18 <= value <= 72 else 0) as dark_green,
+                  blue.point(lambda value: 255 if 75 <= value <= 160 else 0) as dark_blue,
+                  ImageChops.subtract(blue, green) as difference,
+                  difference.point(lambda value: 255 if value >= 35 else 0) as blue_tone,
+                  ImageChops.darker(dark_red, dark_green) as dark,
+                  ImageChops.darker(dark_blue, blue_tone) as navy_blue,
+                  ImageChops.darker(dark, navy_blue) as background,
+                  ImageChops.invert(background) as protected,
+                  ImageChops.lighter(opening, protected) as alpha):
+                final = selected_openings(alpha, ((512, 768),))
+        else:
+            with (ImageChops.lighter(red, green) as warm, ImageChops.lighter(warm, blue) as peak,
+                  ImageChops.darker(red, green) as cool, ImageChops.darker(cool, blue) as low,
+                  ImageChops.subtract(peak, low) as saturation,
+                  saturation.point(lambda value: 255 if value > 45 else 0) as colored,
+                  low.point(lambda value: 255 if value < 205 else 0) as shaded,
+                  ImageChops.lighter(colored, shaded) as protected,
+                  ImageChops.lighter(opening, protected) as alpha):
+                final = selected_openings(alpha, ((512, 768),))
+    opening.close()
+    return final
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source_directory", type=Path)
@@ -104,7 +173,11 @@ def main():
                     with edited.getchannel("A") as generated:
                         # Remove near-zero haze and make the backdrop fully opaque;
                         # retain the generated contour's intermediate antialiasing.
-                        if artwork == COLORFUL_2027:
+                        if artwork in PORTRAIT_OPENINGS:
+                            alpha = portrait_opening_alpha(source, generated, navy=PORTRAIT_OPENINGS[artwork] == "navy")
+                        elif artwork == COLORFUL_LANDSCAPE:
+                            alpha = colorful_landscape_alpha(source, generated)
+                        elif artwork == COLORFUL_2027:
                             # Align only the mask; preserve the supplied artwork's native canvas.
                             with generated.resize(size, Image.Resampling.LANCZOS) as aligned:
                                 alpha = black_opening_alpha(source, aligned)

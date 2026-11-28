@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from base64 import b64decode
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
@@ -25,7 +26,7 @@ from app.media import asset_path, save_jpeg, save_original
 from app.photos import Filmstrip, OriginalPhoto
 from app import printing
 from app.ai_photos import AIJob
-from app.creative import CreativeResult
+from app.creative import CreativeResult, claim_result, run_render
 from app.creative_renderers import CATALOG, render
 from app.security import hash_password, token_digest
 
@@ -483,6 +484,99 @@ def wait_for_result(kiosk, asset, treatment, state):
             pytest.fail(result["detail"])
         sleep(.05)
     pytest.fail(f"Timed out waiting for {treatment} to be {state}.")
+
+
+@pytest.fixture
+def paused_renderer(monkeypatch):
+    @asynccontextmanager
+    async def paused(*_):
+        yield
+    monkeypatch.setattr('app.main.creative_worker', paused)
+
+
+def test_filter_preparation_is_owned_idempotent_and_reuses_full_quality_results(settings, paused_renderer):
+    app = create_app(settings)
+    with TestClient(app, base_url=BASE) as owner, TestClient(app, base_url=BASE) as other:
+        session = owner.post('/api/sessions', headers=HEADERS).raise_for_status().json()
+        other.post('/api/sessions', headers=HEADERS).raise_for_status()
+        jpeg = sample_jpeg()
+        asset = seed_original(app, settings, session['id'], jpeg)
+        args = {'asset_id': str(asset), 'category': 'treatment', 'locale': 'tr'}
+        assert owner.post(STUDIO + '/prepare', json=args).status_code == 403
+        assert other.post(STUDIO + '/prepare', json=args, headers=HEADERS).status_code == 404
+        assert owner.post(STUDIO + '/prepare', json={**args, 'category': 'unknown'}, headers=HEADERS).status_code == 422
+        prepared = owner.post(STUDIO + '/prepare', json=args, headers=HEADERS).raise_for_status().json()
+        assert {item['treatment'] for item in prepared} == {'portrait-atlas', 'parallel-portrait', 'film-frame', 'classic-filter'}
+        assert all(item['result']['state'] == 'queued' for item in prepared)
+        repeated = owner.post(STUDIO + '/prepare', json=args, headers=HEADERS).raise_for_status().json()
+        assert repeated == prepared
+        for _ in range(4):
+            assert run_render(settings, app.state.db, app.state.creative_queue)
+        completed = owner.post(STUDIO + '/prepare', json=args, headers=HEADERS).raise_for_status().json()
+        assert all(item['result']['state'] == 'completed' for item in completed)
+        for item in completed:
+            result_id = item['result']['id']
+            preview = owner.get(f'{STUDIO}/{result_id}/preview').raise_for_status()
+            expected = render(item['treatment'], CATALOG[item['treatment']].version, jpeg, asset, 'tr')
+            assert preview.content == expected
+            assert owner.get(f'{STUDIO}/{result_id}/download').content == expected
+            assert preview.headers['cache-control'] == 'no-store'
+            assert other.get(f'{STUDIO}/{result_id}/preview').status_code == 404
+            selected = owner.post(STUDIO, json={'asset_id': str(asset), 'treatment': item['treatment']}, headers=HEADERS)
+            assert selected.status_code == 200 and selected.json()['id'] == result_id
+        assert owner.get(f'{PHOTOS}/{asset}/download').content == jpeg
+
+
+def test_selected_filter_and_frame_run_before_background_jobs_and_finished_sessions_are_canceled(settings, paused_renderer):
+    app = create_app(settings)
+    with TestClient(app, base_url=BASE) as owner:
+        session = owner.post('/api/sessions', headers=HEADERS).raise_for_status().json()
+        asset = seed_original(app, settings, session['id'], sample_jpeg())
+        args = {'asset_id': str(asset)}
+        core = owner.post(STUDIO + '/prepare', json=args, headers=HEADERS).raise_for_status().json()
+        chosen = owner.post(STUDIO, json={**args, 'treatment': 'classic-filter'}, headers=HEADERS)
+        assert chosen.status_code == 200
+        assert chosen.json()['id'] == next(item['result']['id'] for item in core if item['treatment'] == 'classic-filter')
+        assert run_render(settings, app.state.db, app.state.creative_queue)
+        states = {item['id']: item['result'] for item in owner.get(STUDIO, params=args).json()}
+        assert states['classic-filter']['state'] == 'completed'
+        assert all(states[key]['state'] == 'queued' for key in ['portrait-atlas', 'parallel-portrait', 'film-frame'])
+
+        frames = owner.post(STUDIO + '/prepare', json={**args, 'category': 'new-year-frame'}, headers=HEADERS).raise_for_status().json()
+        assert len(frames) == 14
+        selected = owner.post(STUDIO, json={**args, 'treatment': 'new-year-golden-midnight-portrait'}, headers=HEADERS)
+        assert selected.status_code == 200
+        assert run_render(settings, app.state.db, app.state.creative_queue)
+        states = {item['id']: item['result'] for item in owner.get(STUDIO, params=args).json()}
+        assert states['new-year-golden-midnight-portrait']['state'] == 'completed'
+        assert states['portrait-atlas']['state'] == 'queued'
+        owner.post('/api/sessions/current/finish', json={'state': 'completed'}, headers=HEADERS).raise_for_status()
+        assert claim_result(app.state.db, app.state.creative_queue) is None
+        with app.state.db() as db:
+            results = list(db.query(CreativeResult).filter(CreativeResult.original_id == asset))
+            assert sum(item.state == 'completed' for item in results) == 2
+            assert sum(item.state == 'canceled' for item in results) == 16
+
+
+def test_background_preparation_does_not_automatically_retry_failed_filters(settings, paused_renderer):
+    app = create_app(settings)
+    with TestClient(app, base_url=BASE) as owner:
+        session = owner.post('/api/sessions', headers=HEADERS).raise_for_status().json()
+        asset = seed_original(app, settings, session['id'], b'\xff\xd8invalid\xff\xd9')
+        args = {'asset_id': str(asset)}
+        first = owner.post(STUDIO + '/prepare', json=args, headers=HEADERS).raise_for_status().json()
+        for _ in range(4):
+            assert run_render(settings, app.state.db, app.state.creative_queue)
+        repeated = owner.post(STUDIO + '/prepare', json=args, headers=HEADERS).raise_for_status().json()
+        assert all(item['result']['state'] == 'failed' for item in repeated)
+        assert [item['result']['id'] for item in repeated] == [item['result']['id'] for item in first]
+        save_original(settings.data_root, asset, sample_jpeg())
+        retry = owner.post(STUDIO, json={**args, 'treatment': 'classic-filter'}, headers=HEADERS)
+        assert retry.status_code == 202
+        assert run_render(settings, app.state.db, app.state.creative_queue)
+        cached = owner.post(STUDIO + '/prepare', json=args, headers=HEADERS).raise_for_status().json()
+        assert next(item['result']['state'] for item in cached if item['treatment'] == 'classic-filter') == 'completed'
+        assert all(item['result']['state'] == 'failed' for item in cached if item['treatment'] != 'classic-filter')
 
 
 def test_creative_results_are_local_and_deliver_the_selected_jpeg(settings, monkeypatch):
