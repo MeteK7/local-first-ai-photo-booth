@@ -543,7 +543,7 @@ def test_selected_filter_and_frame_run_before_background_jobs_and_finished_sessi
         assert all(states[key]['state'] == 'queued' for key in ['portrait-atlas', 'parallel-portrait', 'film-frame'])
 
         frames = owner.post(STUDIO + '/prepare', json={**args, 'category': 'new-year-frame'}, headers=HEADERS).raise_for_status().json()
-        assert len(frames) == 14
+        assert len(frames) == 16
         selected = owner.post(STUDIO, json={**args, 'treatment': 'new-year-golden-midnight-portrait'}, headers=HEADERS)
         assert selected.status_code == 200
         assert run_render(settings, app.state.db, app.state.creative_queue)
@@ -555,7 +555,7 @@ def test_selected_filter_and_frame_run_before_background_jobs_and_finished_sessi
         with app.state.db() as db:
             results = list(db.query(CreativeResult).filter(CreativeResult.original_id == asset))
             assert sum(item.state == 'completed' for item in results) == 2
-            assert sum(item.state == 'canceled' for item in results) == 16
+            assert sum(item.state == 'canceled' for item in results) == 18
 
 
 def test_background_preparation_does_not_automatically_retry_failed_filters(settings, paused_renderer):
