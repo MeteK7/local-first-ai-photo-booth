@@ -4,6 +4,58 @@
   "method": "Bright Blue and Vibrant Celebration use generated alpha with original supplied RGB pixels. Cozy Winter and Fireworks Celebration use supplied RGBA PNGs unchanged. Pine Cones reconstructs the original sky-blue fade from its black matte. See prepare-new-year-single.py.",
   "edits": [
     {
+      "artwork": "new-year-midnight-party-landscape",
+      "source": "Gemini_Generated_Image_g6mamig6mamig6ma.jpg",
+      "native_size": [
+        2528,
+        1696
+      ],
+      "source_sha256": "8362b973e98f1accc1b38de17493ed2cb12a60f4201b27330efc18a71d66caae",
+      "source_rgb_sha256": "2d6354064a4ebefd7eb0704b3f64ebe00cecc07e29f568246539131d237debcd",
+      "prompt": "Use case: background-extraction. Asset type: transparent single-photo booth frame overlay. Input: the referenced navy Happy New Year 2027 image is the EDIT TARGET. Remove ONLY the large blank dark navy central photo opening under HAPPY NEW YEAR and above the 2027 numerals, creating actual PNG transparency with alpha zero across the full plain center. The intended opening spans approximately x=650 to 1900 and y=390 to 1370 on the 2528x1696 canvas; follow the existing nearby decorations carefully so they remain foreground, including dangling baubles and confetti. Keep the outer navy decorative frame and background, all trees, ornaments, gifts, fireworks, ribbons, every colored shape, the exact HAPPY NEW YEAR lettering and 2027 numerals completely opaque and unchanged. Preserve exact landscape aspect ratio, canvas, alignment, composition, colors and artwork. No redesign, no new elements, no cropping or moving decorations. Output an actual transparent PNG, no checkerboard painted into it and no haze in the empty opening. Only change the alpha of the plain central photo area; preserve all art.",
+      "method": "Built-in imagegen supplies only the central aperture alpha. Only that alpha is aligned to the native canvas. Near-zero haze and near-opaque outer pixels are normalized, the connected center opening is retained, and bright source decorations are protected. All original RGB pixels remain unchanged.",
+      "opening_seeds": [
+        [
+          1264,
+          848
+        ]
+      ],
+      "opening_bounds": [
+        [
+          523,
+          360,
+          2011,
+          1391
+        ]
+      ]
+    },
+    {
+      "artwork": "new-year-pastel-party-landscape",
+      "source": "Gemini_Generated_Image_sovid1sovid1sovi.png",
+      "native_size": [
+        2528,
+        1684
+      ],
+      "source_sha256": "6127f75ae26197f464ae3291ede96df502637a6bec1d57164413f7c591781cad",
+      "source_rgb_sha256": "d5fc40cbf08eb5a0eb628557b7d23e7215ebdfcd35bea97e0074d314cf24e24f",
+      "prompt": "Use case: background-extraction. Asset type: transparent single-photo booth frame overlay. Input: the referenced cream 2027 illustration is the EDIT TARGET. Remove ONLY the plain cream central rectangular photo placeholder bounded by the four pale pink corner marks, approximately x=439 to 2091 and y=405 to 1343 on the original 2528x1684 canvas. Create an actual transparent PNG with alpha exactly zero in that central interior. Preserve the pink corner lines and their curved triangular corner details completely opaque; follow those inside curves so the hole has the intended curved corners. Keep ALL outer cream background, hanging ornaments, fireworks, balloons, trees, ribbons, gifts, bells, all artwork and exact 2027 banner text fully opaque and unchanged. Preserve exact landscape aspect ratio, canvas, original artwork positions, composition and colors. No redesign, no additions, no cropping. Do not make the surrounding cream backdrop transparent. The only transparent area should be the one large central photo opening, with clean antialiased edges and no fog or haze in it. No checkerboard painted into the image.",
+      "method": "Built-in imagegen supplies only the central aperture alpha. Only that alpha is aligned to the native canvas. The connected central opening is retained; colored and shaded original decorations, including the pale pink corner details, are protected. The exterior cream backdrop remains opaque and all original RGB pixels remain unchanged.",
+      "opening_seeds": [
+        [
+          1264,
+          842
+        ]
+      ],
+      "opening_bounds": [
+        [
+          437,
+          415,
+          2089,
+          1342
+        ]
+      ]
+    },
+    {
       "artwork": "new-year-bright-blue-landscape",
       "source": "Bright Blue New Year Photo Frame.png",
       "prompt": "Use case: background-extraction. Edit target: the supplied 1536x1024 New Year photo frame. Create a production transparent PNG overlay. Make ONLY the large rounded rectangular photo window on the right, removing ALL printed checkerboard squares fully transparent edge-to-edge inside its frame. The whole photo aperture must be a clean alpha-zero cutout including close to its inner boundary, with crisp antialiased contours. Every pixel outside the photo aperture must remain opaque: retain original light backdrop, all artwork, the Happy New Year 2027 lettering, colors, decorations, size, exact composition, border curves and perspective unchanged. Do not invent, redraw, shift or crop any artwork. Do not replace the window with white, gray, black or a checkerboard: it must be genuinely transparent. Preserve the entire canvas."

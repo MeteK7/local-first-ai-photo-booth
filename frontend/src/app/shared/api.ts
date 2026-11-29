@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { I18n, isUiMessage, legacyKey, UiMessage } from './i18n';
 
 export interface Session {
@@ -187,6 +187,29 @@ export interface PreparedTreatment {
   result: CreativeResult;
 }
 
+export interface AIJob {
+  id: string;
+  kind: 'effect';
+  state: 'queued' | 'processing' | 'completed' | 'failed' | 'interrupted' | 'canceled';
+  theme_id: string;
+  provider: 'mock' | 'gemini';
+  messages: UiMessage[];
+  deadline_at: string;
+  aspect_ratio: '3:2' | '2:3';
+}
+
+export interface AICatalog {
+  enabled: boolean;
+  reason: string;
+  provider: 'mock' | 'gemini';
+  remaining: number;
+  daily_remaining: number;
+  consent_version: string;
+  timeout_seconds: number;
+  themes: { id: string; names: { en: string; tr: string }; thumbnail: string }[];
+  jobs: AIJob[];
+}
+
 export function portraitFirst(
   a: { preview_width?: number | null; preview_height?: number | null },
   b: { preview_width?: number | null; preview_height?: number | null },
@@ -268,6 +291,24 @@ export class Api {
     return firstValueFrom(this.http.post<PreparedTreatment[]>(`${photos}/creative/prepare`, {
       asset_id: photo.id, category, locale: this.i18n.locale(),
     }));
+  }
+  aiCatalog(photo: PhotoFile) {
+    return firstValueFrom(this.http.get<AICatalog>(`${photos}/ai`, {
+      params: { asset_id: photo.id },
+    }).pipe(timeout(8000)));
+  }
+  generateAI(photo: PhotoFile, themeId: string, requestId: string, consentVersion: string,
+             outputFormat: 'auto' | '3:2' | '2:3', consentProvider: 'mock' | 'gemini') {
+    return firstValueFrom(this.http.post<AIJob>(`${photos}/ai`, {
+      asset_id: photo.id, theme_id: themeId, request_id: requestId,
+      consent: true, consent_version: consentVersion, consent_provider: consentProvider, output_format: outputFormat,
+    }).pipe(timeout(8000)));
+  }
+  aiStatus(id: string) {
+    return firstValueFrom(this.http.get<AIJob>(`${photos}/ai/jobs/${id}`).pipe(timeout(8000)));
+  }
+  aiUrl(id: string, action: 'preview' | 'download') {
+    return `${photos}/ai/${id}/${action}`;
   }
   creativeUrl(result: CreativeResult, action: 'preview' | 'download') {
     const route = result.kind === 'effect' ? 'ai' : 'creative';

@@ -104,7 +104,7 @@ p, dt { color: var(--muted); line-height: 1.6; }
       rgb(0 0 0 / calc(46% * var(--lower-right-shade))) 30%,
       rgb(0 0 0 / calc(23% * var(--lower-right-shade))) 54%, transparent 86%),
     radial-gradient(ellipse at var(--camera-light-x, 75%) var(--camera-light-y, 15%),
-      var(--camera-highlight, #43536d) 0%, #253247 50%, #1c2431 100%);
+      var(--camera-highlight, #619eff) 0%, #253247 50%, #1c2431 100%);
 }
 .lens {
   width: 68%; aspect-ratio: 1; border-radius: 50%; border: 1px solid #778aa6;
@@ -124,7 +124,7 @@ p, dt { color: var(--muted); line-height: 1.6; }
     --shadow-bottom: calc(.5 + .5 * var(--light-vertical));
     --lens-reflection-strength: calc((1 - var(--light-horizontal) * var(--light-horizontal))
       * (1 - var(--light-vertical) * var(--light-vertical)));
-    --camera-highlight: color-mix(in srgb, #43536d, #253247 calc(12% * var(--lens-reflection-strength)));
+    --camera-highlight: color-mix(in srgb, #619eff, #253247 calc(12% * var(--lens-reflection-strength)));
     animation: camera-light-sweep 24s linear infinite;
   }
   .lens { position: relative; isolation: isolate; }

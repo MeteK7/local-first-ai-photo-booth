@@ -28,6 +28,8 @@ NEW_YEAR_PHOTO_BOXES = {
     "new-year-colorful-2027-portrait": (0, 0, 1023, 1538),
     "new-year-new-horizons-portrait": (0, 169, 1024, 1292),
     "new-year-sunrise-journey-portrait": (0, 419, 1024, 1370),
+    "new-year-midnight-party-landscape": (523, 360, 2011, 1391),
+    "new-year-pastel-party-landscape": (437, 415, 2089, 1342),
 }
 
 

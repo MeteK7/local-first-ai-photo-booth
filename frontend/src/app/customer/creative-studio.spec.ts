@@ -32,6 +32,8 @@ const catalog = [
   { id: 'new-year-bright-blue-landscape', name: 'Bright Blue · 2027', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-vibrant-2027-landscape', name: 'Vibrant Celebration · 2027', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-cozy-winter-landscape', name: 'Cozy Winter · 2027', description: '', category: 'new-year-frame', result: null },
+  { id: 'new-year-midnight-party-landscape', name: 'Midnight Party · 2027', description: '', category: 'new-year-frame', result: null },
+  { id: 'new-year-pastel-party-landscape', name: 'Pastel Party · 2027', description: '', category: 'new-year-frame', result: null },
   { id: 'new-year-colorful-2027-landscape', name: 'Colorful 2027 · Landscape', description: '', category: 'new-year-frame', result: null },
 ].map(item => ({
   ...item,
@@ -296,6 +298,8 @@ describe('Creative Studio', () => {
     ['Colorful 2027 · Landscape', 'new-year-colorful-2027-landscape'],
     ['New Horizons · Portrait', 'new-year-new-horizons-portrait'],
     ['Sunrise Journey · Portrait', 'new-year-sunrise-journey-portrait'],
+    ['Midnight Party · 2027', 'new-year-midnight-party-landscape'],
+    ['Pastel Party · 2027', 'new-year-pastel-party-landscape'],
   ])('opens the New Year collection and selects %s', async (label, treatment) => {
     const { fixture, http, element, button, completeTreatment } = await setUp();
     const newYear = button('New Year Frames');
@@ -309,10 +313,10 @@ describe('Creative Studio', () => {
     expect(newYear.getAttribute('aria-expanded')).toBe('true');
     expect(frames.hidden).toBe(false);
     const thumbnails = Array.from(frames.querySelectorAll<HTMLImageElement>('.studio-frame-preview img'));
-    expect(thumbnails.length).toBe(14);
+    expect(thumbnails.length).toBe(16);
     expect(thumbnails.every(image => image.getAttribute('src')?.includes('/frames/new-year-'))).toBe(true);
     expect(thumbnails.map(image => Number(image.width) > Number(image.height))).toEqual([
-      false, false, false, false, false, false, false, true, true, true, true, true, true, true,
+      false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true,
     ]);
     expect(Array.from(frames.querySelectorAll('button'), item => item.textContent.trim())).toEqual([
       'Golden Midnight · Portrait', 'Ornate 2027 · Portrait', 'Festive Pine Cones · Portrait',
@@ -320,6 +324,7 @@ describe('Creative Studio', () => {
       'Sunrise Journey · Portrait', 'Winter Garland · Landscape',
       'Winter Drive · Blue Car', 'Winter Drive · Red Car',
       'Bright Blue · 2027', 'Vibrant Celebration · 2027', 'Cozy Winter · 2027',
+      'Midnight Party · 2027', 'Pastel Party · 2027',
       'Colorful 2027 · Landscape',
     ]);
     await completeTreatment('new-year-golden-midnight-portrait', 'golden');

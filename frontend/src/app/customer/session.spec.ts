@@ -46,12 +46,19 @@ describe('Session page', () => {
     await Promise.resolve();
     fixture.detectChanges();
     http.expectOne('/api/sessions/current/photos/creative?asset_id=saved-photo').flush([]);
+    http.expectOne('/api/sessions/current/photos/ai?asset_id=saved-photo').flush({
+      enabled: false, reason: 'noKey', provider: 'mock', themes: [], jobs: [], remaining: 3, daily_remaining: 100,
+      consent_version: 'test', timeout_seconds: 120,
+    });
     http.expectOne(request => request.url.endsWith('/print-jobs') && request.method === 'GET').flush(null);
     await fixture.whenStable();
     fixture.detectChanges();
     const image = fixture.nativeElement.querySelector('img') as HTMLImageElement;
     const download = fixture.nativeElement.querySelector('a[download]') as HTMLAnchorElement;
-    expect(fixture.nativeElement.querySelector('.ai-preview').textContent).toContain('Coming Soon');
+    expect(fixture.nativeElement.textContent).toContain('no API key is configured');
+    const aiButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find(button => button.textContent?.includes('AI photography'))!;
+    expect(aiButton.disabled).toBe(true);
     expect(image.getAttribute('src')).toBe('/api/sessions/current/photos/saved-photo/preview');
     expect(download.getAttribute('href')).toBe('/api/sessions/current/photos/saved-photo/download');
     const phoneButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
