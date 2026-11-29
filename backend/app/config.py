@@ -1,7 +1,9 @@
 from ipaddress import IPv4Interface, IPv4Network
 from pathlib import Path
 
-from pydantic import Field, PositiveInt, SecretStr, field_validator
+from typing import Literal
+
+from pydantic import AliasChoices, Field, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -11,7 +13,7 @@ PRIVATE_NETWORKS = tuple(IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="PHOTOBOOTH_", env_file=ROOT / ".env", extra="ignore"
+        env_prefix="PHOTOBOOTH_", env_file=ROOT / ".env", extra="ignore", populate_by_name=True
     )
 
     db_host: str = "127.0.0.1"
@@ -27,6 +29,25 @@ class Settings(BaseSettings):
     download_port: int = Field(default=8001, ge=1, le=65535)
     download_ttl_minutes: PositiveInt = 10
     printer_name: str | None = None
+    gemini_api_key: SecretStr = Field(default=SecretStr(""), validation_alias=AliasChoices(
+        "PHOTOBOOTH_GEMINI_API_KEY", "GEMINI_API_KEY"))
+    ai_provider: Literal["auto", "mock", "gemini"] = "auto"
+    ai_mock_preview: bool = False
+    ai_model: str = "gemini-nano-banana-2.1"
+    ai_max_generations_per_session: int = Field(default=3, ge=0, le=20)
+    ai_max_generations_per_day: int = Field(default=100, ge=0)
+    ai_max_attempts: int = Field(default=2, ge=1, le=3)
+    ai_timeout_seconds: int = Field(default=120, ge=5, le=240)
+    ai_input_max_edge: int = Field(default=2048, ge=1024, le=3072)
+    ai_timezone: str = "Europe/Istanbul"
+    ai_mock_delay_seconds: float = Field(default=0.8, ge=0, le=5)
+
+    @field_validator("ai_timezone")
+    @classmethod
+    def require_ai_timezone(cls, value: str) -> str:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(value)
+        return value
 
     @field_validator("download_bind")
     @classmethod

@@ -1,14 +1,14 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, CameraStatus, Composition, message, Photo, Session } from '../shared/api';
-import { CreativeStudio } from './creative-studio';
+import { AIPhotography } from './ai-photography';
 import { PhotoPrintAction } from './photo-print';
 import { PhoneDownloadAction } from './phone-download';
 import { I18n, legacyKey, UiMessage } from '../shared/i18n';
 
 @Component({
   selector: 'app-session',
-  imports: [RouterLink, CreativeStudio, PhotoPrintAction, PhoneDownloadAction],
+  imports: [RouterLink, AIPhotography, PhotoPrintAction, PhoneDownloadAction],
   template: `
     <section class="panel session" aria-labelledby="session-title">
       <header class="session-header">
@@ -40,11 +40,7 @@ import { I18n, legacyKey, UiMessage } from '../shared/i18n';
               </div>
             </section>
           } @else {
-            <app-creative-studio [photo]="result" [sessionBusy]="busy()" />
-            <section class="ai-preview" aria-labelledby="ai-preview-heading">
-              <h2 id="ai-preview-heading">{{ i18n.text('session.ai') }}</h2>
-              <p>{{ i18n.text('session.soon') }}</p>
-            </section>
+            <app-ai-photography [photo]="result" [sessionBusy]="busy()" />
           }
         } @else {
           <div class="session-capture">
@@ -121,7 +117,7 @@ export class SessionPage implements OnInit, OnDestroy {
   readonly photo = signal<Photo | Composition | null>(null);
   private readonly printAction = viewChild(PhotoPrintAction);
   private readonly phoneDownload = viewChild(PhoneDownloadAction);
-  private readonly studio = viewChild(CreativeStudio);
+  private readonly studio = viewChild(AIPhotography);
   readonly printing = computed(() => this.printAction()?.pending() || this.studio()?.printing() || false);
   readonly sharing = computed(() => this.phoneDownload()?.pending() || this.studio()?.sharing() || false);
   readonly countdown = signal(0);

@@ -27,7 +27,7 @@ Rebuild these overlays with `.venv/Scripts/python scripts/prepare-new-year-singl
 
 The Creative Studio migration adds `creative_results` and references for the existing phone and print queues. Creative JPEGs are stored in the processed folder. The original and legacy files stay in their existing locations. A saved Cinematic portrait from the earlier preview appears as Classic Filter in its active session, and existing QR links keep their configured expiry. The photo booth retains saved images for manual owner management.
 
-**AI Preview** is informational. Classic Filter and the other three treatments run locally in Pillow without provider credentials. The former `PHOTOBOOTH_AI_MODE` setting can be removed from local configuration.
+**AI photography** is a separate, consent-gated path beside Classic; see [AI photography](ai-photography.md). Classic Filter and the other three treatments run locally in Pillow without provider credentials. The former `PHOTOBOOTH_AI_MODE` setting can be removed from local configuration.
 
 ## Verify
 
