@@ -26,6 +26,8 @@ SOURCES = {
     "new-year-colorful-2027-landscape": "Colorful 2027 Festive Photo Booth Frame.png",
     "new-year-new-horizons-portrait": "happy_new_year_2027_poster.png",
     "new-year-sunrise-journey-portrait": "Happy New Year 2027 Photo Booth Frame.png",
+    "new-year-midnight-party-landscape": "Gemini_Generated_Image_g6mamig6mamig6ma.jpg",
+    "new-year-pastel-party-landscape": "Gemini_Generated_Image_sovid1sovid1sovi.png",
 }
 SIZE = (1536, 1024)
 PINE_CONES = "new-year-pine-cones-portrait"
@@ -37,6 +39,33 @@ PORTRAIT_OPENINGS = {
     "new-year-new-horizons-portrait": "navy",
     "new-year-sunrise-journey-portrait": "cream",
 }
+PARTY_LANDSCAPES = {
+    "new-year-midnight-party-landscape": (2528, 1696),
+    "new-year-pastel-party-landscape": (2528, 1684),
+}
+
+
+def party_landscape_alpha(source, generated, *, navy):
+    """Keep only the central generated opening and protect the supplied decorations."""
+    seed = ((source.width // 2, source.height // 2),)
+    with (generated.resize(source.size, Image.Resampling.LANCZOS) as aligned,
+          aligned.point(lambda value: 0 if value < 16 else 255 if value >= 240 else value) as cleaned):
+        opening = selected_openings(cleaned, seed)
+    with (source.getchannel("R") as red, source.getchannel("G") as green,
+          source.getchannel("B") as blue, ImageChops.lighter(red, green) as warm,
+          ImageChops.lighter(warm, blue) as peak):
+        if navy:
+            protected = peak.point(lambda value: 255 if value > 90 else 0)
+        else:
+            with (ImageChops.darker(red, green) as cool, ImageChops.darker(cool, blue) as low,
+                  ImageChops.subtract(peak, low) as saturation,
+                  saturation.point(lambda value: 255 if value > 36 else 0) as colored,
+                  low.point(lambda value: 255 if value < 222 else 0) as shaded):
+                protected = ImageChops.lighter(colored, shaded)
+        with protected, ImageChops.lighter(opening, protected) as alpha:
+            final = selected_openings(alpha, seed)
+    opening.close()
+    return final
 
 
 def pine_cones_alpha(source, generated):
@@ -150,7 +179,8 @@ def main():
         original = args.source_directory / filename
         target = ROOT / "backend" / "app" / "assets" / f"{artwork}.png"
         with Image.open(original) as source, source.convert("RGBA") as overlay:
-            size = ((1023, 1538) if artwork == COLORFUL_2027 else
+            size = (PARTY_LANDSCAPES[artwork] if artwork in PARTY_LANDSCAPES else
+                    (1023, 1538) if artwork == COLORFUL_2027 else
                     (1024, 1536) if artwork.endswith("-portrait") else SIZE)
             if source.size != size:
                 raise ValueError(f"Unexpected artwork dimensions: {filename}")
@@ -168,12 +198,14 @@ def main():
                 continue
             if args.cutout_directory:
                 with Image.open(args.cutout_directory / f"{artwork}.png") as edited:
-                    if edited.size != size and artwork != COLORFUL_2027:
+                    if edited.size != size and artwork != COLORFUL_2027 and artwork not in PARTY_LANDSCAPES:
                         raise ValueError(f"Unexpected cutout dimensions: {artwork}")
                     with edited.getchannel("A") as generated:
                         # Remove near-zero haze and make the backdrop fully opaque;
                         # retain the generated contour's intermediate antialiasing.
-                        if artwork in PORTRAIT_OPENINGS:
+                        if artwork in PARTY_LANDSCAPES:
+                            alpha = party_landscape_alpha(source, generated, navy=artwork == "new-year-midnight-party-landscape")
+                        elif artwork in PORTRAIT_OPENINGS:
                             alpha = portrait_opening_alpha(source, generated, navy=PORTRAIT_OPENINGS[artwork] == "navy")
                         elif artwork == COLORFUL_LANDSCAPE:
                             alpha = colorful_landscape_alpha(source, generated)
