@@ -439,3 +439,62 @@ th { color: var(--muted); font-size: .9rem; }
   .session .icon-action { transition: none; }
   .session .icon-action:active:not(:disabled) { transform: none; }
 }
+
+/* AI presentation screens only. Classic retains its existing layout. */
+.session:has(.ai-results-screen) .ai-results-screen .result-actions :is(a.primary, button.secondary) { min-block-size: 72px; padding: 16px 22px; font-size: 22px; }
+.session:has(.ai-results-screen) .ai-results-screen .result-actions :is(.phone-download, .phone-download-error, .print-status) { flex-basis: 100%; font-size: 20px; }
+body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) { background: #101820; }
+body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .site-header {
+  min-block-size: 112px; padding: 16px 48px; background: #101820; border-bottom: 0;
+}
+body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .brand { font-size: 21px; }
+body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .language-switch button { min-block-size: 56px; font-size: 20px; padding: 10px 16px; }
+body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .quiet-link { font-size: 18px; }
+.shell:has(.session :is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) { inline-size: 100%; max-inline-size: none; padding: 24px 48px; }
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) {
+  min-block-size: calc(100dvh - 160px); padding: 0; border: 0; border-radius: 0; background: transparent;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 24px;
+}
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) > .session-header { display: none; }
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) > app-ai-photography { display: block; min-inline-size: 0; block-size: 100%; }
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-end {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 24px; align-items: center;
+  margin: 0; padding-block-start: 0; border-block-start: 1px solid var(--line);
+}
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-end-actions { display: contents; }
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-end-note { grid-column: 2; grid-row: 1; margin: 0; text-align: center; font-size: 20px; line-height: 1.4; }
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-cancel { grid-column: 1; grid-row: 1; border: 0; background: transparent; }
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-finish { grid-column: 3; grid-row: 1; background: transparent; }
+.session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-end .secondary { min-block-size: 72px; padding: 16px; font-size: 22px; }
+@media (max-height: 850px) and (min-aspect-ratio: 1 / 1) {
+  body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .site-header { min-block-size: 84px; padding: 10px 32px; }
+  .shell:has(.session :is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) { padding: 24px 32px; }
+  .session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) { min-block-size: calc(100dvh - 132px); gap: 16px; }
+}
+@media (max-aspect-ratio: 1 / 1) {
+  body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .site-header { padding-inline: 40px; }
+  .shell:has(.session :is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) { padding-inline: 40px; }
+}
+@media (max-width: 700px) {
+  body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .site-header { padding: 16px 20px; gap: 12px; flex-wrap: wrap; }
+  body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .brand { font-size: 17px; }
+  body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .language-switch button { min-block-size: 48px; font-size: 18px; padding-inline: 10px; }
+  .shell:has(.session :is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) { padding: 24px 20px; }
+  .session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) { display: block; min-block-size: 0; }
+  .session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-end { grid-template-columns: 1fr 1fr; margin-block-start: 24px; padding-block-start: 20px; gap: 16px; }
+  .session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-end-note { grid-column: 1 / -1; grid-row: 1; font-size: 20px; }
+  .session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-cancel { grid-column: 1; grid-row: 2; }
+  .session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-finish { grid-column: 2; grid-row: 2; }
+  .session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-end .secondary { font-size: 20px; }
+}
+
+/* Keep the existing Cancel / Finish pair together on the AI results screen. */
+.session:has(.ai-results-screen) .session-end { grid-template-columns: minmax(0, 1fr) auto; }
+.session:has(.ai-results-screen) .session-end-note { grid-column: 1; grid-row: 1; text-align: start; }
+.session:has(.ai-results-screen) .session-end-actions { display: flex; grid-column: 2; grid-row: 1; flex-wrap: nowrap; gap: 10px; }
+.session:has(.ai-results-screen) .session-cancel { grid-column: auto; grid-row: auto; border: 1px solid #79545d; }
+.session:has(.ai-results-screen) .session-finish { grid-column: auto; grid-row: auto; }
+@media (max-width: 700px) {
+  .session:has(.ai-results-screen) .session-end { grid-template-columns: minmax(0, 1fr); }
+  .session:has(.ai-results-screen) .session-end-actions { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

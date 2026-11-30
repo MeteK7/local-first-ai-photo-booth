@@ -17,6 +17,7 @@
             "index": "src/index.html",
             "tsConfig": "tsconfig.app.json",
             "assets": [
+              { "glob": "*.webp", "input": "src/assets/ai-examples", "output": "assets/ai-examples" },
               { "glob": "lucide-license.txt", "input": "src/icons", "output": "licenses" }
             ],
             "styles": [

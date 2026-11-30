@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { I18n } from '../shared/i18n';
 import { SessionPage } from './session';
 
@@ -57,10 +57,15 @@ describe('Session page', () => {
     const download = fixture.nativeElement.querySelector('a[download]') as HTMLAnchorElement;
     expect(fixture.nativeElement.textContent).toContain('no API key is configured');
     const aiButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.includes('AI photography'))!;
+      .find(button => button.classList.contains('ai-choice-action'))!;
     expect(aiButton.disabled).toBe(true);
     expect(image.getAttribute('src')).toBe('/api/sessions/current/photos/saved-photo/preview');
     expect(download.getAttribute('href')).toBe('/api/sessions/current/photos/saved-photo/download');
+    const classicChoice = fixture.nativeElement.querySelector('.classic-choice-action') as HTMLButtonElement;
+    await vi.waitFor(() => { fixture.detectChanges(); expect(classicChoice.disabled).toBe(false); });
+    classicChoice.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-creative-studio').hidden).toBe(false);
     const phoneButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find(button => button.textContent?.includes('Download on phone'))!;
     phoneButton.click();

@@ -1,79 +1,81 @@
-import { Component, computed, inject, input, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, ElementRef, inject, input, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { AICatalog, AIJob, Api, message, PhotoFile } from '../shared/api';
 import { I18n, UiMessage } from '../shared/i18n';
 import { CreativeStudio } from './creative-studio';
 import { PhoneDownloadAction } from './phone-download';
 import { PhotoPrintAction } from './photo-print';
+import { AIColourRoom } from './ai-colour-room';
+import { AIEntry } from './ai-entry';
+import { AILookbook } from './ai-lookbook';
 
 @Component({
   selector: 'app-ai-photography',
-  imports: [FormsModule, CreativeStudio, PhoneDownloadAction, PhotoPrintAction],
-  styles: [`
-    [hidden] { display: none !important; }
-    .ai-panel { margin-block: 1.5rem; }
-    .ai-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1rem; margin-block: 1rem; }
-    .ai-theme { display: grid; gap: .5rem; padding: .65rem; }
-    .ai-theme img { width: 100%; aspect-ratio: 3 / 2; border-radius: .5rem; }
-    .ai-theme[aria-pressed="true"] { outline: 3px solid var(--accent, #bba9ff); }
-    .ai-consent { display: flex; align-items: start; gap: .75rem; margin-block: 1.5rem; }
-    .ai-consent input { flex-shrink: 0; width: 1.4rem; height: 1.4rem; }
-    select { max-width: 100%; padding: .75rem; margin: .5rem; }
-  `],
+  imports: [CreativeStudio, PhoneDownloadAction, PhotoPrintAction, AIColourRoom, AIEntry, AILookbook],
+  styleUrl: './ai-photography.css',
   template: `
+    @if (mode() === 'classic') {
     <nav class="actions ai-preview" [attr.aria-label]="i18n.text('ai.choice')">
+      <button class="secondary" [disabled]="locked()" (click)="choose()">{{ i18n.text('ai.choice') }}</button>
       <button class="secondary" [attr.aria-pressed]="mode() === 'classic'" [disabled]="locked()"
               (click)="classic()">{{ i18n.text('ai.classic') }}</button>
       <button class="secondary" [attr.aria-pressed]="mode() !== 'classic'"
               [disabled]="locked() || !canOpen()" (click)="open()">{{ i18n.text('ai.title') }}</button>
     </nav>
     @if (!catalog()?.enabled) {
-      <p role="status">{{ i18n.text('ai.' + (catalog()?.reason ?? 'noKey')) }}</p>
+      <p role="status">{{ i18n.text(unavailableKey() ?? 'ai.status.unavailable') }}</p>
       <button class="secondary" [disabled]="checking()" (click)="refresh()">{{ i18n.text('ai.check') }}</button>
     }
-    <app-creative-studio [photo]="photo()" [sessionBusy]="sessionBusy()" [hidden]="mode() !== 'classic'" />
-    @if (mode() === 'consent') {
-      <section class="ai-panel" aria-labelledby="ai-consent-title">
-        <h2 id="ai-consent-title">{{ i18n.text('ai.consentTitle') }}</h2>
-        <img [src]="api.photoUrl(photo(), 'preview', 'single')" [alt]="i18n.text('common.original')" style="max-width: 240px; width: 100%">
-        @if (catalog()?.provider === 'mock') { <p>{{ i18n.text('ai.mockNotice') }}</p> }
-        @else { <p>{{ i18n.text('ai.consentText') }}</p> }
-        <label class="ai-consent"><input type="checkbox" [ngModel]="consented()" (ngModelChange)="consented.set($event)">
-          <span>{{ i18n.text(catalog()?.provider === 'mock' ? 'ai.mockNotice' : 'ai.consentCheck') }}</span>
-        </label>
-        <div class="actions">
-          <button class="primary" [disabled]="!consented() || locked()" (click)="continue()">{{ i18n.text('ai.continue') }}</button>
-          <button class="secondary" (click)="classic()">{{ i18n.text('ai.original') }}</button>
-        </div>
-      </section>
     }
-    @if (mode() === 'themes') {
-      <section class="ai-panel" aria-labelledby="ai-themes-title">
-        <h2 id="ai-themes-title">{{ i18n.text('ai.themes') }}</h2>
-        @if (catalog()?.provider === 'mock') { <p>{{ i18n.text('ai.mockNotice') }}</p> }
-        <div class="ai-themes" role="group" [attr.aria-label]="i18n.text('ai.themes')">
-          @for (theme of catalog()?.themes ?? []; track theme.id) {
-            <button class="secondary ai-theme" [attr.aria-pressed]="themeId() === theme.id"
-                    [disabled]="locked() || pending() || sending()" (click)="themeId.set(theme.id)">
-              <img [src]="theme.thumbnail" alt=""><span>{{ theme.names[i18n.locale()] }}</span>
-            </button>
-          }
-        </div>
-        <label>{{ i18n.text('ai.format') }}
-          <select [ngModel]="format()" (ngModelChange)="format.set($event)" [disabled]="locked() || pending() || sending()">
-            <option value="auto">{{ i18n.text('ai.auto') }}</option>
-            <option value="3:2">{{ i18n.text('ai.landscape') }}</option>
-            <option value="2:3">{{ i18n.text('ai.portrait') }}</option>
-          </select>
-        </label>
-        <p>{{ i18n.text('ai.remaining', { count: catalog()?.remaining ?? 0 }) }}</p>
-        <div class="actions">
-          <button class="primary" [disabled]="!canGenerate()" (click)="generate()">
-            {{ i18n.text(jobs().length ? 'ai.regenerate' : 'ai.generate') }}
-          </button>
-          <button class="secondary" [disabled]="locked()" (click)="classic()">{{ i18n.text('ai.original') }}</button>
-        </div>
-        @if (pending() && !timedOut()) {
+    <app-creative-studio [photo]="photo()" [sessionBusy]="sessionBusy()" [hidden]="mode() !== 'classic'" />
+    @if (mode() === 'choice' || mode() === 'consent') {
+      <app-ai-entry [screen]="mode() === 'choice' ? 'choice' : 'consent'"
+        [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [catalog]="catalog()"
+        [unavailableKey]="unavailableKey()" [canOpen]="canOpen()" [locked]="locked()" [checking]="checking()"
+        [consented]="consented()" [saved]="!catalog()?.enabled && results().length > 0 && !pending()" [pending]="pending()"
+        [hasPreviousJobs]="jobs().length > 0"
+        (chooseAI)="open()" (chooseClassic)="openClassic()" (backClassic)="classic()"
+        (agree)="continue()" (consentChange)="consented.set($event)" (refresh)="refresh()" />
+    }
+    @if (showLookbook()) {
+      @defer (on immediate) {
+      <app-ai-lookbook [catalog]="catalog()" [themeId]="themeId()" [format]="format()"
+        [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [landscape]="photo().width >= photo().height"
+        [locked]="locked()" [busy]="pending() || sending()" [checking]="checking()" [canGenerate]="canGenerate()"
+        [hasResults]="results().length > 0" [unavailableKey]="unavailableKey()" [timedOut]="timedOut()"
+        [problem]="lookbookProblem()" (themeChange)="themeId.set($event)" (formatChange)="format.set($event)"
+        (create)="generate()" (experiences)="choose()" (refresh)="refresh()"
+        (results)="galleryRequested.set(false)" />
+      } @placeholder { <p role="status">{{ i18n.text('ai.themes') }}</p> }
+        @error {
+          <p role="alert">{{ i18n.text('ai.status.unavailable') }}</p>
+          <button class="secondary" (click)="classic()">{{ i18n.text('ai.room.classic') }}</button>
+        }
+    }
+    @if (mode() === 'themes' && !showLookbook()) {
+      <section class="ai-panel ai-results-screen" aria-labelledby="ai-result-title">
+        <header class="results-header">
+          <div class="results-heading">
+            <h1 #resultHeading id="ai-result-title" tabindex="-1">{{ i18n.text('ai.result') }}</h1>
+            <div class="results-context">
+              <p>{{ i18n.text('ai.gallery.photoNumber', { number: selectedNumber() }) }} <span aria-hidden="true">·</span> {{ selected() ? themeName(selected()!.theme_id) : '' }}</p>
+            </div>
+          </div>
+          <div class="results-next-actions">
+            <div class="next-action">
+              <button type="button" class="primary create-another" [disabled]="!canGenerate()" (click)="openLookbook()">
+                <span>{{ i18n.text('ai.gallery.create') }}</span><span aria-hidden="true">→</span>
+              </button>
+              <p>{{ i18n.text('ai.gallery.createHint', { count: catalog()?.remaining ?? 0 }) }}</p>
+            </div>
+          </div>
+          <nav class="results-navigation" [attr.aria-label]="i18n.text('ai.choice')">
+            <button type="button" class="results-experiences" [disabled]="locked()" (click)="choose()">{{ i18n.text('ai.gallery.experiences') }}</button>
+          </nav>
+        </header>
+        <div class="results-notices">
+          @if (catalog()?.provider === 'mock') { <p>{{ i18n.text('ai.mockNotice') }}</p> }
+          @if (unavailableKey()) { <p class="results-unavailable" role="status">{{ i18n.text(unavailableKey()!) }} <button type="button" class="secondary" [disabled]="checking() || locked()" (click)="refresh()">{{ i18n.text('ai.check') }}</button></p> }
+        @if (pending() && !timedOut() && !presentationJob()) {
           <p role="status">{{ i18n.text('ai.wait', { seconds: catalog()?.timeout_seconds ?? 120 }) }}</p>
         }
         @if (timedOut()) {
@@ -86,24 +88,53 @@ import { PhotoPrintAction } from './photo-print';
             <p class="error" role="alert">{{ i18n.notices(job.messages) }}</p>
           }
         }
-        @if (results().length) {
-          <div class="actions" role="group" [attr.aria-label]="i18n.text('ai.results')">
+        </div>
+        <div class="results-content">
+          @for (result of selected() ? [selected()!] : []; track result.id) {
+            <div class="photo-stage"><img [src]="api.aiUrl(result.id, 'preview')" [alt]="i18n.text('ai.result')"></div>
+          }
+          <aside class="saved-photos" aria-labelledby="ai-saved-title">
+            <div class="saved-heading"><h2 id="ai-saved-title">{{ i18n.text('ai.gallery.saved') }}</h2><p>{{ i18n.text('ai.gallery.savedHint') }}</p></div>
+            <div class="saved-photo-list" role="group" [attr.aria-label]="i18n.text('ai.results')">
             @for (job of results(); track job.id) {
-              <button class="secondary" [disabled]="locked()" [attr.aria-pressed]="selectedId() === job.id"
-                      (click)="selectedId.set(job.id)">{{ themeName(job.theme_id) }} · {{ i18n.number($index + 1) }}</button>
+              <button type="button" class="saved-photo" [disabled]="locked()" [attr.aria-pressed]="selectedId() === job.id"
+                      [attr.aria-label]="i18n.text('ai.gallery.versionLabel', { number: $index + 1, theme: themeName(job.theme_id) })"
+                      (click)="selectedId.set(job.id)">
+                <span class="version-preview" aria-hidden="true">
+                  @if (!failedThumbnails().has(job.id)) { <img [src]="api.aiUrl(job.id, 'preview')" alt="" (error)="thumbnailFailed(job.id)"> }
+                  @else { <span>{{ i18n.number($index + 1) }}</span> }
+                </span>
+                <span class="version-description"><span class="version-number">{{ i18n.text('ai.gallery.photoNumber', { number: $index + 1 }) }}</span><strong>{{ themeName(job.theme_id) }}</strong></span>
+                @if (selectedId() === job.id) { <span class="version-selected"><span aria-hidden="true">✓</span><span>{{ i18n.text('ai.lookbook.selected') }}</span></span> }
+              </button>
             }
-          </div>
-        }
+            </div>
+          </aside>
+        </div>
         @for (result of selected() ? [selected()!] : []; track result.id) {
-          <h3>{{ i18n.text('ai.result') }}</h3>
-          <div class="photo-stage"><img [src]="api.aiUrl(result.id, 'preview')" [alt]="i18n.text('ai.result')"></div>
-          <div class="actions result-actions">
-            <a class="primary" [href]="api.aiUrl(result.id, 'download')" download="photo-booth-ai.jpg">{{ i18n.text('studio.download') }}</a>
+          <div class="actions result-actions" role="group" [attr.aria-label]="i18n.text('ai.gallery.delivery')">
+            <a class="primary icon-action" [href]="api.aiUrl(result.id, 'download')" download="photo-booth-ai.jpg"><span class="action-icon download-icon" aria-hidden="true"></span>{{ i18n.text('studio.download') }}</a>
             <app-phone-download [assetId]="result.id" kind="effect" [label]="i18n.text('ai.result')" [disabled]="sessionBusy()" />
             <app-photo-print [assetId]="result.id" kind="effect" [disabled]="sessionBusy()" />
           </div>
         }
       </section>
+    }
+    @if (mode() === 'themes') {
+      @for (job of presentationJob() ? [presentationJob()!] : []; track job.id) {
+        @defer (on immediate) {
+        <app-ai-colour-room [job]="job" [theme]="themeName(job.theme_id)"
+          [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [resultUrl]="api.aiUrl(job.id, 'preview')"
+          [originalRatio]="photo().width / photo().height"
+          [timeoutSeconds]="catalog()?.timeout_seconds ?? 120" [timedOut]="timedOut()"
+          [problem]="error()" [checking]="checking()" (back)="classic()"
+          (done)="finishPresentation()" (retry)="refresh()" />
+        } @placeholder { <p role="status">{{ i18n.text('ai.wait', { seconds: catalog()?.timeout_seconds ?? 120 }) }}</p> }
+          @error {
+            <p role="alert">{{ i18n.text('ai.status.unavailable') }}</p>
+            <button class="secondary" (click)="classic()">{{ i18n.text('ai.room.classic') }}</button>
+          }
+      }
     }
   `,
 })
@@ -113,7 +144,7 @@ export class AIPhotography implements OnInit, OnDestroy {
   readonly photo = input.required<PhotoFile>();
   readonly sessionBusy = input(false);
   readonly catalog = signal<AICatalog | null>(null);
-  readonly mode = signal<'classic' | 'consent' | 'themes'>('classic');
+  readonly mode = signal<'choice' | 'classic' | 'consent' | 'themes'>('choice');
   readonly consented = signal(false);
   readonly themeId = signal('');
   readonly format = signal<'auto' | '3:2' | '2:3'>('auto');
@@ -123,23 +154,45 @@ export class AIPhotography implements OnInit, OnDestroy {
   readonly checking = signal(false);
   readonly error = signal<UiMessage[] | null>(null);
   readonly timedOut = signal(false);
+  private readonly catalogFailed = signal(false);
+  private readonly presentationId = signal<string | null>(null);
+  readonly presentationJob = computed(() => this.jobs().find(job => job.id === this.presentationId()));
   readonly results = computed(() => this.jobs().filter(job => job.state === 'completed'));
+  readonly galleryRequested = signal(false);
+  readonly showLookbook = computed(() => this.mode() === 'themes' && (!this.results().length || this.galleryRequested()));
   readonly selected = computed(() => this.results().find(job => job.id === this.selectedId()));
+  readonly selectedNumber = computed(() => this.results().findIndex(job => job.id === this.selectedId()) + 1);
+  readonly failedThumbnails = signal(new Set<string>());
   readonly latest = computed(() => this.jobs().at(-1));
+  readonly lookbookProblem = computed(() => {
+    if (this.error()) return this.error();
+    const job = this.latest();
+    return job && !['queued', 'processing', 'completed'].includes(job.state) ? job.messages : null;
+  });
   readonly pending = computed(() => this.jobs().some(job => ['queued', 'processing'].includes(job.state)));
-  readonly canOpen = computed(() => !!this.catalog()?.enabled || this.jobs().length > 0);
-  readonly canGenerate = computed(() => this.consented() && !!this.themeId() && !!this.catalog()?.enabled
+  readonly unavailableKey = computed(() => {
+    const catalog = this.catalog();
+    if (this.catalogFailed()) return 'ai.entry.checkFailed';
+    if (!catalog) return 'ai.entry.checking';
+    if (catalog.reason === 'limit') return catalog.remaining <= 0 ? 'ai.entry.sessionLimit' : 'ai.entry.dailyLimit';
+    if (!catalog.enabled) return ['noKey', 'offline', 'singleOnly'].includes(catalog.reason) ? `ai.${catalog.reason}` : 'ai.status.unavailable';
+    return catalog.themes.length ? null : 'ai.entry.noThemes';
+  });
+  readonly canOpen = computed(() => (!!this.catalog()?.enabled && !this.unavailableKey()) || this.jobs().length > 0);
+  readonly canGenerate = computed(() => this.consented() && !!this.catalog()?.themes.some(theme => theme.id === this.themeId()) && !!this.catalog()?.enabled
     && (this.catalog()?.remaining ?? 0) > 0 && (this.catalog()?.daily_remaining ?? 0) > 0
     && !this.checking() && !this.pending() && !this.sending() && !this.locked());
   private readonly studio = viewChild(CreativeStudio);
   private readonly print = viewChild(PhotoPrintAction);
   private readonly phone = viewChild(PhoneDownloadAction);
+  private readonly resultHeading = viewChild<ElementRef<HTMLElement>>('resultHeading');
   readonly printing = computed(() => !!(this.studio()?.printing() || this.print()?.pending()));
   readonly sharing = computed(() => !!(this.studio()?.sharing() || this.phone()?.pending()));
   readonly locked = computed(() => this.sessionBusy() || this.printing() || this.sharing());
   private destroyed = false;
   private timer?: ReturnType<typeof setTimeout>;
   private requestId?: string;
+  private handoffTimer?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void { void this.refresh(); }
 
@@ -152,29 +205,59 @@ export class AIPhotography implements OnInit, OnDestroy {
       const previous = this.catalog();
       if (previous && (previous.provider !== catalog.provider || previous.consent_version !== catalog.consent_version)) {
         this.consented.set(false);
-        if (this.mode() !== 'classic') this.mode.set('consent');
+        if (this.mode() !== 'classic' && this.mode() !== 'choice') this.mode.set('consent');
       }
       if (catalog.jobs.some(job => !this.jobs().some(previous => previous.id === job.id))) this.requestId = undefined;
       this.catalog.set(catalog);
+      this.catalogFailed.set(false);
       this.jobs.set(catalog.jobs);
       this.timedOut.set(false);
-      if (!this.themeId()) this.themeId.set(catalog.themes[0]?.id ?? '');
+      if (!catalog.themes.some(theme => theme.id === this.themeId())) this.themeId.set(catalog.themes[0]?.id ?? '');
       if (!this.selectedId()) this.selectedId.set(this.results().at(-1)?.id ?? null);
       this.watch();
     } catch {
-      if (!this.destroyed) this.catalog.update(value => value ? { ...value, enabled: false, reason: 'offline' } : null);
+      if (!this.destroyed) {
+        this.catalogFailed.set(true);
+        this.catalog.update(value => value ? { ...value, enabled: false, reason: 'offline' } : null);
+      }
     } finally {
       this.checking.set(false);
     }
   }
 
   open(): void {
-    if (!this.locked() && this.canOpen()) this.mode.set(this.consented() ? 'themes' : 'consent');
+    if (!this.locked() && this.canOpen()) {
+      this.mode.set(this.consented() ? 'themes' : 'consent');
+      if (this.mode() === 'themes') this.presentPending();
+    }
   }
-  continue(): void { if (this.consented() && !this.locked()) this.mode.set('themes'); }
+  choose(): void { if (!this.locked()) { this.presentationId.set(null); this.mode.set('choice'); } }
+  openClassic(): void { if (!this.locked()) this.mode.set('classic'); }
+  continue(): void {
+    if (this.consented() && !this.locked()) { this.mode.set('themes'); this.presentPending(); }
+  }
+  openLookbook(): void { if (this.canGenerate()) this.galleryRequested.set(true); }
+  thumbnailFailed(id: string): void { this.failedThumbnails.update(previous => new Set(previous).add(id)); }
+  private presentPending(): void {
+    this.presentationId.set(this.jobs().find(job => ['queued', 'processing'].includes(job.state))?.id ?? null);
+  }
+  finishPresentation(): void {
+    const completed = this.presentationJob()?.state === 'completed';
+    this.presentationId.set(null);
+    if (completed) {
+      this.galleryRequested.set(false);
+      clearTimeout(this.handoffTimer);
+      this.handoffTimer = setTimeout(() => {
+        const heading = this.resultHeading()?.nativeElement;
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ block: 'start' });
+      }, 0);
+    }
+  }
   classic(): void {
     if (this.locked()) return;
     this.studio()?.selectOriginal();
+    this.presentationId.set(null);
     this.mode.set('classic');
   }
   themeName(id: string): string {
@@ -194,6 +277,7 @@ export class AIPhotography implements OnInit, OnDestroy {
       if (this.destroyed) return;
       const existing = this.jobs().some(previous => previous.id === job.id);
       this.jobs.update(jobs => [...jobs.filter(previous => previous.id !== job.id), job]);
+      this.presentationId.set(job.id);
       if (!existing) this.catalog.update(value => value ? { ...value, remaining: Math.max(0, value.remaining - 1) } : value);
       this.watch();
     } catch (error) {
@@ -220,6 +304,7 @@ export class AIPhotography implements OnInit, OnDestroy {
     try {
       const job = await this.api.aiStatus(id);
       if (this.destroyed) return;
+      this.error.set(null);
       this.jobs.update(jobs => jobs.map(previous => previous.id === id ? job : previous));
       if (job.state === 'completed') this.selectedId.set(job.id);
       if (!['queued', 'processing'].includes(job.state)) { await this.refresh(); return; }
@@ -229,5 +314,5 @@ export class AIPhotography implements OnInit, OnDestroy {
     this.watch();
   }
 
-  ngOnDestroy(): void { this.destroyed = true; clearTimeout(this.timer); }
+  ngOnDestroy(): void { this.destroyed = true; clearTimeout(this.timer); clearTimeout(this.handoffTimer); }
 }

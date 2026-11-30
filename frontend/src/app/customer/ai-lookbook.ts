@@ -1,0 +1,121 @@
+import { Component, computed, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { AICatalog } from '../shared/api';
+import { I18n, UiMessage } from '../shared/i18n';
+
+type Theme = AICatalog['themes'][number];
+type PrintFormat = 'auto' | '3:2' | '2:3';
+
+/** Theme selection only. Consent, job ownership and delivery remain with AIPhotography. */
+@Component({
+  selector: 'app-ai-lookbook',
+  styleUrl: './ai-lookbook.css',
+  template: `
+    <section class="lookbook" aria-labelledby="lookbook-title">
+      <nav class="lookbook-nav" [attr.aria-label]="i18n.text('ai.title')">
+        <p class="eyebrow">{{ i18n.text('ai.lookbook.eyebrow') }}</p>
+        <div class="lookbook-nav-actions">
+          @if (hasResults()) { <button type="button" class="quiet saved-action" [disabled]="locked()" (click)="results.emit()">{{ i18n.text('ai.entry.saved') }}</button> }
+          <button type="button" class="quiet" [disabled]="locked()" (click)="experiences.emit()">{{ i18n.text('ai.lookbook.experiences') }}</button>
+        </div>
+      </nav>
+      <header class="lookbook-heading">
+        <div><h1 id="lookbook-title">{{ i18n.text('ai.lookbook.title') }}</h1><p>{{ i18n.text('ai.lookbook.subtitle') }}</p></div>
+        <button type="button" class="customer-ticket" [disabled]="locked()" (click)="viewOriginal()">
+          @if (!originalFailed()) { <img [src]="previewUrl()" alt="" (error)="originalFailed.set(true)"> }
+          <span><small>{{ i18n.text('ai.lookbook.selectedPhoto') }}</small>{{ i18n.text('ai.room.safe') }}<span class="ticket-link">{{ i18n.text('ai.room.viewOriginal') }}</span></span>
+        </button>
+      </header>
+      <div class="ai-themes lookbook-themes" role="group" [attr.aria-label]="i18n.text('ai.themes')">
+        @for (theme of catalog()?.themes ?? []; track theme.id) {
+          <button type="button" class="theme-card" [attr.aria-label]="theme.names[i18n.locale()]"
+                  [attr.aria-pressed]="themeId() === theme.id" [disabled]="locked() || busy()" (click)="themeChange.emit(theme.id)">
+            <span class="theme-photo">
+              @if ((failedImages().get(theme.id) ?? 0) < 2) { <img [src]="imageSource(theme)" alt="" (error)="imageFailed(theme.id)"> }
+              @else { <span class="sample-unavailable">{{ i18n.text('ai.entry.exampleUnavailable') }}</span> }
+              @if (themeId() === theme.id) { <span class="theme-selected" aria-hidden="true">✓ {{ i18n.text('ai.lookbook.selected') }}</span> }
+            </span>
+            <span class="theme-caption">{{ theme.names[i18n.locale()] }}<span aria-hidden="true">↗</span></span>
+          </button>
+        }
+      </div>
+      <div class="lookbook-notices">
+        <p class="disclosure">{{ i18n.text('ai.lookbook.illustrative') }}</p>
+        @if (catalog()?.provider === 'mock') { <p class="mock-notice">{{ i18n.text('ai.mockNotice') }}</p> }
+        @if (unavailableKey()) {
+          <p class="recovery" role="status">{{ i18n.text(unavailableKey()!) }} <button type="button" class="quiet" [disabled]="checking() || locked()" (click)="refresh.emit()">{{ i18n.text('ai.check') }}</button></p>
+        }
+        @if (problem(); as messages) { <p class="recovery" role="alert">{{ i18n.notices(messages) }}</p> }
+        @if (timedOut()) {
+          <p class="recovery" role="alert">{{ i18n.text('ai.status.timeout') }} <button type="button" class="quiet" [disabled]="checking() || locked()" (click)="refresh.emit()">{{ i18n.text('ai.check') }}</button></p>
+        }
+      </div>
+      <div class="creation-dock">
+        <div class="selection-summary" aria-live="polite">
+          <span class="selected-label">{{ i18n.text('ai.lookbook.yourTheme') }}</span>
+          <strong>{{ selectedTheme()?.names?.[i18n.locale()] ?? i18n.text('ai.themes') }}</strong>
+          <span>{{ i18n.text('ai.lookbook.remaining', { count: catalog()?.remaining ?? 0 }) }}</span>
+        </div>
+        <label class="format-field"><span>{{ i18n.text('ai.format') }}</span>
+          <select [value]="format()" (change)="selectFormat($event)" [disabled]="locked() || busy()">
+            <option value="auto">{{ i18n.text('ai.lookbook.auto', { size: landscape() ? '6 × 4' : '4 × 6' }) }}</option>
+            <option value="3:2">{{ i18n.text('ai.lookbook.landscape') }}</option>
+            <option value="2:3">{{ i18n.text('ai.lookbook.portrait') }}</option>
+          </select>
+        </label>
+        <div class="create-field">
+          <button type="button" class="create-action" [disabled]="!canGenerate()" (click)="create.emit()">{{ i18n.text('ai.lookbook.create') }} <span aria-hidden="true">→</span></button>
+          <span>{{ i18n.text('ai.lookbook.cost') }}</span>
+        </div>
+      </div>
+    </section>
+    <dialog #originalDialog class="lookbook-original" aria-labelledby="lookbook-original-title">
+      <header><h2 id="lookbook-original-title">{{ i18n.text('common.original') }}</h2><button type="button" class="secondary" autofocus (click)="closeOriginal()">{{ i18n.text('ai.lookbook.back') }}</button></header>
+      <figure>
+        @if (!originalFailed()) { <img [src]="previewUrl()" [alt]="i18n.text('common.original')" (error)="originalFailed.set(true)"> }
+        @else { <div><p>{{ i18n.text('ai.entry.originalUnavailable') }}</p><button type="button" class="secondary" (click)="retryOriginal()">{{ i18n.text('common.tryAgain') }}</button></div> }
+        <figcaption>{{ i18n.text('ai.room.safe') }}</figcaption>
+      </figure>
+    </dialog>
+  `,
+})
+export class AILookbook {
+  protected readonly i18n = inject(I18n);
+  readonly catalog = input.required<AICatalog | null>();
+  readonly themeId = input.required<string>();
+  readonly originalUrl = input.required<string>();
+  readonly landscape = input(true);
+  readonly format = input<PrintFormat>('auto');
+  readonly locked = input(false);
+  readonly busy = input(false);
+  readonly checking = input(false);
+  readonly canGenerate = input(false);
+  readonly hasResults = input(false);
+  readonly unavailableKey = input<string | null>(null);
+  readonly problem = input<UiMessage[] | null>(null);
+  readonly timedOut = input(false);
+  readonly themeChange = output<string>();
+  readonly formatChange = output<PrintFormat>();
+  readonly create = output<void>();
+  readonly experiences = output<void>();
+  readonly results = output<void>();
+  readonly refresh = output<void>();
+  readonly selectedTheme = computed(() => this.catalog()?.themes.find(theme => theme.id === this.themeId()));
+  readonly failedImages = signal(new Map<string, number>());
+  readonly originalFailed = signal(false);
+  private readonly originalAttempt = signal(0);
+  readonly previewUrl = computed(() => this.originalUrl() + (this.originalAttempt() ? `${this.originalUrl().includes('?') ? '&' : '?'}preview_retry=${this.originalAttempt()}` : ''));
+  private readonly originalDialog = viewChild<ElementRef<HTMLDialogElement>>('originalDialog');
+  // Illustrations for the bundled starter themes; selectable themes always come from configuration.
+  private readonly examples = new Set(['astronaut', 'red-carpet', 'scientist', 'superhero', 'tiny-world']);
+
+  imageSource(theme: Theme): string {
+    return this.examples.has(theme.id) && !this.failedImages().has(theme.id) ? `/assets/ai-examples/${theme.id}.webp` : theme.thumbnail;
+  }
+  imageFailed(id: string): void {
+    this.failedImages.update(previous => new Map(previous).set(id, (previous.get(id) ?? 0) + 1));
+  }
+  selectFormat(event: Event): void { this.formatChange.emit((event.target as HTMLSelectElement).value as PrintFormat); }
+  viewOriginal(): void { if (!this.locked()) this.originalDialog()?.nativeElement.showModal(); }
+  closeOriginal(): void { this.originalDialog()?.nativeElement.close(); }
+  retryOriginal(): void { this.originalAttempt.update(value => value + 1); this.originalFailed.set(false); }
+}

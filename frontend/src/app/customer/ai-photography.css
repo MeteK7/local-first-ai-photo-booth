@@ -1,0 +1,101 @@
+[hidden] { display: none !important; }
+.ai-results-screen { --gallery-paper: #fff0bd; --gallery-muted: #c5cdd4; display: grid; grid-template-rows: auto auto minmax(300px, 1fr) auto; gap: 24px; block-size: 100%; color: #f8f2e8; }
+.ai-results-screen :is(h1, h2, p) { margin: 0; }
+.results-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 520px) auto; gap: 32px; align-items: start; }
+.results-header { grid-row: 1; }
+.results-notices { grid-row: 2; }
+.results-content { grid-row: 3; }
+.ai-results-screen .result-actions { grid-row: 4; }
+.results-heading { min-inline-size: 0; }
+.ai-results-screen h1 { font-size: clamp(42px, 3vw, 58px); font-weight: 500; letter-spacing: -.04em; line-height: 1.1; }
+.results-context { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-block-start: 10px; }
+.results-context > p { font-size: 21px; color: var(--gallery-muted); line-height: 1.4; }
+.results-context > p > span { margin-inline: 6px; }
+.ai-results-screen button, .ai-results-screen a.primary { min-block-size: 72px; padding: 16px 22px; font: 500 24px/1.3 "Segoe UI", system-ui, sans-serif; border-radius: 12px; }
+.ai-results-screen button:focus-visible, .ai-results-screen a:focus-visible { outline: 3px solid var(--gallery-paper); outline-offset: 4px; }
+.ai-results-screen button:disabled { opacity: 1; cursor: default; }
+.results-navigation { justify-self: end; }
+.ai-results-screen .results-experiences { min-block-size: 64px; padding: 16px 20px; border: 1px solid #6b7a88; background: transparent; color: #f8f2e8; font-size: 22px; }
+.ai-results-screen .results-experiences:hover:enabled { background: #202a35; }
+.results-next-actions { min-inline-size: 0; }
+.next-action { display: grid; gap: 10px; min-inline-size: 0; align-self: start; }
+.ai-results-screen .next-action > p { font-size: 20px; line-height: 1.4; color: var(--gallery-muted); }
+.ai-results-screen .create-another { display: flex; gap: 20px; justify-content: space-between; background: var(--gallery-paper); border: 1px solid var(--gallery-paper); color: #202832; text-align: start; }
+.ai-results-screen .create-another:hover:enabled { background: #fff6d9; }
+.ai-results-screen .create-another:disabled { background: #26323f; color: var(--gallery-muted); border-color: #6b7a88; }
+.results-notices { display: grid; gap: 12px; }
+.results-notices:empty { display: none; }
+.ai-results-screen .results-notices > p { font-size: 20px; line-height: 1.4; color: var(--gallery-muted); }
+.ai-results-screen .results-notices .error, .ai-results-screen .results-unavailable { padding-inline-start: 16px; border-inline-start: 3px solid #e6ca97; color: #f8f2e8; }
+.results-content { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 40px; min-block-size: 0; }
+.ai-results-screen .photo-stage { position: relative; margin: 0; min-block-size: 0; min-height: 0; border-radius: 16px; background: #19232d; }
+.ai-results-screen .photo-stage > img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; max-block-size: none; max-height: none; object-fit: contain; }
+.saved-photos { display: flex; flex-direction: column; min-block-size: 0; min-inline-size: 0; gap: 20px; }
+.saved-heading { display: grid; gap: 8px; }
+.ai-results-screen h2 { font-size: 28px; font-weight: 500; line-height: 1.25; letter-spacing: -.02em; }
+.saved-heading p { font-size: 20px; color: var(--gallery-muted); line-height: 1.4; }
+.saved-photo-list { display: grid; gap: 12px; align-content: start; overflow-y: auto; padding: 4px; margin: -4px; }
+.ai-results-screen .saved-photo { position: relative; display: flex; align-items: center; justify-content: start; gap: 16px; padding: 12px; min-inline-size: 0; min-block-size: 106px; text-align: start; background: transparent; border: 1px solid #5d6b78; color: #f8f2e8; }
+.ai-results-screen .saved-photo:hover:enabled { background: #202f3c; }
+.ai-results-screen .saved-photo[aria-pressed="true"] { background: #fff0bd09; border: 2px solid var(--gallery-paper); padding: 11px; }
+.ai-results-screen .saved-photo:disabled { color: var(--gallery-muted); }
+.version-preview { flex: 0 0 72px; inline-size: 72px; block-size: 80px; display: grid; place-items: center; border-radius: 6px; overflow: hidden; background: #263947; color: var(--gallery-muted); font-size: 28px; }
+.version-preview img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.version-description { display: grid; gap: 6px; flex: 1 1 auto; min-inline-size: 0; }
+.version-number { font-size: 18px; color: var(--gallery-muted); padding-inline-end: 80px; }
+.version-description strong { font-size: 22px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.version-selected { position: absolute; inset: 12px 12px auto auto; display: flex; align-items: center; gap: 6px; color: var(--gallery-paper); font-size: 16px; }
+.version-selected > span:first-child { font-size: 24px; }
+.ai-results-screen .result-actions { align-content: start; gap: 16px; margin-inline-end: 430px; }
+@media (max-height: 850px) and (min-aspect-ratio: 1 / 1) {
+  .ai-results-screen { gap: 10px; grid-template-rows: auto auto minmax(280px, 1fr) auto; }
+  .results-header { gap: 24px; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px) auto; }
+  .ai-results-screen h1 { font-size: 42px; }
+  .ai-results-screen button, .ai-results-screen a.primary { min-block-size: 64px; font-size: 22px; padding: 12px 18px; }
+  .next-action { gap: 8px; }
+  .results-context { gap: 12px; margin-block-start: 4px; }
+  .results-context > p { font-size: 20px; }
+  .results-content { grid-template-columns: minmax(0, 1fr) 350px; gap: 28px; }
+  .saved-photos { gap: 12px; }
+  .ai-results-screen h2 { font-size: 25px; }
+  .saved-heading { gap: 0; }
+  .saved-heading p { display: none; }
+  .saved-photo-list { gap: 8px; }
+  .ai-results-screen .saved-photo { min-block-size: 74px; gap: 12px; padding: 8px; }
+  .ai-results-screen .saved-photo[aria-pressed="true"] { padding: 7px; }
+  .version-preview { flex-basis: 54px; inline-size: 54px; block-size: 56px; }
+  .version-description { gap: 2px; }
+  .version-description strong { font-size: 20px; }
+  .version-selected { font-size: 16px; }
+  .ai-results-screen .result-actions { margin-inline-end: 378px; }
+}
+@media (max-aspect-ratio: 1 / 1) {
+  .ai-results-screen { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .results-header { grid-template-columns: minmax(0, 1fr) auto; gap: 24px; }
+  .results-heading { grid-column: 1; grid-row: 1; }
+  .results-navigation { grid-column: 2; grid-row: 1; }
+  .results-next-actions { grid-column: 1 / -1; grid-row: 2; inline-size: min(100%, 520px); justify-self: end; }
+  .results-content { grid-template-columns: 1fr; grid-template-rows: minmax(400px, 1fr) auto; gap: 28px; }
+  .saved-photos { gap: 16px; }
+  .saved-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; }
+  .saved-photo-list { grid-template-columns: repeat(3, minmax(0, 1fr)); overflow-x: auto; overflow-y: visible; }
+  .ai-results-screen .saved-photo { flex-wrap: wrap; gap: 12px; align-content: start; }
+  .version-preview { flex-basis: 64px; inline-size: 64px; block-size: 76px; }
+  .version-selected { margin-inline-start: auto; }
+  .ai-results-screen .result-actions { margin-inline-end: 0; }
+}
+@media (max-width: 700px) {
+  .ai-results-screen { block-size: auto; display: flex; flex-direction: column; gap: 24px; }
+  .ai-results-screen h1 { font-size: 38px; }
+  .results-context { align-items: start; flex-direction: column; gap: 8px; }
+  .results-header { grid-template-columns: 1fr; }
+  .results-navigation { grid-column: 1; grid-row: 1; }
+  .results-heading { grid-column: 1; grid-row: 2; }
+  .results-next-actions { grid-column: 1; grid-row: 3; inline-size: 100%; }
+  .results-content { grid-template-rows: minmax(300px, 55vh) auto; gap: 24px; }
+  .saved-heading { display: grid; gap: 8px; }
+  .saved-photo-list { grid-template-columns: 1fr; overflow: visible; }
+  .ai-results-screen .saved-photo { flex-wrap: nowrap; min-block-size: 100px; }
+  .ai-results-screen .result-actions { flex-direction: column; align-items: stretch; }
+  .ai-results-screen .result-actions > a { flex-basis: auto; }
+}

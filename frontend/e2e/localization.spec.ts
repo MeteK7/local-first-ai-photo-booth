@@ -78,6 +78,7 @@ test('translates a queued treatment without changing the selection or resubmitti
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Single photo' }).click();
+  await page.locator('.classic-choice-action').click();
   await page.getByRole('button', { name: 'The Film Frame', exact: true }).click();
   await expect(page.getByText(job.detail)).toBeVisible();
   await page.getByRole('button', { name: 'Türkçe' }).click();
@@ -113,6 +114,7 @@ test('captures a D5600 photo and renders a Turkish Film Frame', async ({ page, b
     const queued = page.waitForRequest(request =>
       new URL(request.url()).pathname === photos + '/creative' && request.method() === 'POST',
     );
+    await page.locator('.classic-choice-action').click();
     await page.getByRole('button', { name: 'Film Karesi', exact: true }).click();
     expect((await queued).postDataJSON().locale).toBe('tr');
     const preview = page.getByRole('img', { name: 'Film Karesi', exact: true });
