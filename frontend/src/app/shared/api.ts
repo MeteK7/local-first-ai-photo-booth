@@ -4,6 +4,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { I18n, isUiMessage, legacyKey, UiMessage } from './i18n';
 
 export interface Session {
+  is_test?: boolean;
   id: string;
   state: 'active' | 'completed' | 'canceled';
   experience: Experience;
@@ -133,6 +134,7 @@ export interface CameraStatus {
 }
 
 export interface PhotoFile {
+  source?: 'camera' | 'previous' | 'sample' | 'imported';
   id: string;
   byte_size: number;
   width: number;
@@ -199,6 +201,9 @@ export interface AIJob {
 }
 
 export interface AICatalog {
+  test_unlimited?: boolean;
+  test_mode?: 'live' | 'replay' | 'simulate' | null;
+  test_notice?: string | null;
   enabled: boolean;
   reason: string;
   provider: 'mock' | 'gemini';
@@ -323,4 +328,33 @@ export class Api {
     return firstValueFrom(this.http.post('/api/admin/login', { username, password }));
   }
   logout() { return firstValueFrom(this.http.post('/api/admin/logout', {})); }
+  developerStatus() { return firstValueFrom(this.http.get<DeveloperStatus>('/api/developer/status')); }
+  developerAdmin() { return firstValueFrom(this.http.get<DeveloperAdmin>('/api/admin/developer')); }
+  setDeveloper(enabled: boolean, real_printing?: boolean) {
+    return firstValueFrom(this.http.put<DeveloperAdmin>('/api/admin/developer', { enabled, real_printing }));
+  }
+  testPhotoSources() { return firstValueFrom(this.http.get<TestPhotoSources>('/api/sessions/current/developer/photos')); }
+  chooseTestPhoto(source: 'previous' | 'sample', id: string, requestId: string) {
+    return firstValueFrom(this.http.post<Photo>('/api/sessions/current/developer/photos', {
+      request_id: requestId, source, photo_id: source === 'previous' ? id : null, sample: source === 'sample' ? id : null,
+    }));
+  }
+  importTestPhoto(file: File, requestId: string) {
+    return firstValueFrom(this.http.post<Photo>(`/api/sessions/current/developer/import?request_id=${encodeURIComponent(requestId)}`, file));
+  }
+  saveReplay(jobId: string) { return firstValueFrom(this.http.post(`/api/admin/developer/replay/${jobId}`, {})); }
+  clearReplay() { return firstValueFrom(this.http.delete('/api/admin/developer/replay')); }
+}
+
+export interface DeveloperStatus {
+  enabled: boolean; expires_at: string | null; pending_off: boolean; mode: 'live' | 'replay' | 'simulate';
+}
+export interface DeveloperAdmin extends DeveloperStatus {
+  active_session: boolean; real_printing: boolean; delay: number; outcome: string; allow_live: boolean;
+  live_daily_cap: number; replay_entries: number; samples_folder: string; prints_folder: string;
+  replay_results: { id: string; theme: string; model: string; prompt_version: string }[];
+}
+export interface TestPhotoSources {
+  previous: { id: string; captured_at: string; width: number; height: number }[];
+  samples: { id: string; name: string }[];
 }

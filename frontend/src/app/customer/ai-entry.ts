@@ -74,8 +74,9 @@ import { I18n } from '../shared/i18n';
           </figure>
           <div class="consent-copy">
             <div class="consent-notice" id="ai-consent-notice">
-              @if (catalog()?.provider === 'mock') { <p>{{ i18n.text('ai.mockNotice') }}</p> }
-              @else {
+              @if (catalog()?.test_notice) { <p>{{ i18n.text(catalog()!.test_notice!) }}</p> }
+              @if (catalog()?.provider === 'mock' && !catalog()?.test_notice) { <p>{{ i18n.text('ai.mockNotice') }}</p> }
+              @else if (catalog()?.provider !== 'mock') {
                 <p>{{ i18n.text('ai.entry.externalNotice') }}</p>
                 <p>{{ i18n.text('ai.entry.retentionNotice') }}</p>
                 <p>{{ i18n.text('ai.entry.localNotice') }}</p>
@@ -84,7 +85,7 @@ import { I18n } from '../shared/i18n';
             @if (unavailableKey()) { <p class="entry-notice" role="status">{{ i18n.text(unavailableKey()!) }}</p> }
             <label class="consent-check">
               <input type="checkbox" [checked]="consented()" (change)="consentChanged($event)" aria-describedby="ai-consent-notice">
-              <span>{{ i18n.text(catalog()?.provider === 'mock' ? 'ai.entry.mockCheck' : 'ai.consentCheck') }}</span>
+              <span>{{ i18n.text(catalog()?.provider === 'mock' ? catalog()?.test_notice ? 'developer.consentCheck' : 'ai.entry.mockCheck' : 'ai.consentCheck') }}</span>
             </label>
             <div class="consent-actions">
               <button type="button" class="entry-primary" [disabled]="!consented() || locked()" (click)="agree.emit()">{{ i18n.text('ai.continue') }}</button>

@@ -1,21 +1,22 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { Location } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { NavigationEnd, provideRouter, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import { filter } from 'rxjs';
-import { Admin } from './app/admin/admin';
 import { MultiPhotoStudio } from './app/customer/multi-photo-studio';
 import { SessionPage } from './app/customer/session';
 import { Welcome } from './app/customer/welcome';
 import { I18n, languages } from './app/shared/i18n';
+import { DeveloperState, TestModeBadge } from './app/shared/developer-state';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink],
+  imports: [RouterOutlet, RouterLink, TestModeBadge],
   template: `
+    <app-test-mode-badge [enabled]="developer.status().enabled" [source]="developer.source()" />
     <header class="site-header">
       <a class="brand" routerLink="/">
         <span class="brand-mark" aria-hidden="true"></span>{{ i18n.text('common.brandHeading') }}
@@ -36,8 +37,12 @@ import { I18n, languages } from './app/shared/i18n';
 class App {
   protected readonly i18n = inject(I18n);
   protected readonly languages = languages;
+  protected readonly developer = inject(DeveloperState);
 
   constructor() {
+    void this.developer.refresh();
+    const developerTimer = setInterval(() => void this.developer.refresh(), 5000);
+    inject(DestroyRef).onDestroy(() => clearInterval(developerTimer));
     this.useRouteLanguage(inject(Location).path());
     inject(Router).events.pipe(
       filter(event => event instanceof NavigationEnd),
@@ -57,7 +62,7 @@ bootstrapApplication(App, {
       { path: '', component: Welcome },
       { path: 'multi-photo-studio', component: MultiPhotoStudio },
       { path: 'session', component: SessionPage },
-      { path: 'admin', component: Admin },
+      { path: 'admin', loadComponent: () => import('./app/admin/admin').then(module => module.Admin) },
       { path: '**', redirectTo: '' },
     ]),
     provideHttpClient(withInterceptors([

@@ -40,10 +40,10 @@ import { AILookbook } from './ai-lookbook';
       @defer (on immediate) {
       <app-ai-lookbook [catalog]="catalog()" [themeId]="themeId()" [format]="format()"
         [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [landscape]="photo().width >= photo().height"
-        [locked]="locked()" [busy]="pending() || sending()" [checking]="checking()" [canGenerate]="canGenerate()"
+        [locked]="locked()" [busy]="pending() || sending()" [checking]="checking()" [canGenerate]="canGenerate()" [photoSource]="photo().source"
         [hasResults]="results().length > 0" [unavailableKey]="unavailableKey()" [timedOut]="timedOut()"
         [problem]="lookbookProblem()" (themeChange)="themeId.set($event)" (formatChange)="format.set($event)"
-        (create)="generate()" (experiences)="choose()" (refresh)="refresh()"
+        (create)="generate()" (refresh)="refresh()"
         (results)="galleryRequested.set(false)" />
       } @placeholder { <p role="status">{{ i18n.text('ai.themes') }}</p> }
         @error {
@@ -65,7 +65,7 @@ import { AILookbook } from './ai-lookbook';
               <button type="button" class="primary create-another" [disabled]="!canGenerate()" (click)="openLookbook()">
                 <span>{{ i18n.text('ai.gallery.create') }}</span><span aria-hidden="true">→</span>
               </button>
-              <p>{{ i18n.text('ai.gallery.createHint', { count: catalog()?.remaining ?? 0 }) }}</p>
+              <p>{{ i18n.text(catalog()?.test_unlimited ? 'developer.testAllowance' : catalog()?.test_mode === 'live' ? 'developer.liveRemaining' : 'ai.gallery.createHint', { count: catalog()?.remaining ?? 0 }) }}</p>
             </div>
           </div>
           <nav class="results-navigation" [attr.aria-label]="i18n.text('ai.choice')">
@@ -73,7 +73,7 @@ import { AILookbook } from './ai-lookbook';
           </nav>
         </header>
         <div class="results-notices">
-          @if (catalog()?.provider === 'mock') { <p>{{ i18n.text('ai.mockNotice') }}</p> }
+          @if (catalog()?.test_notice || catalog()?.provider === 'mock') { <p>{{ i18n.text(catalog()?.test_notice ?? 'ai.mockNotice') }}</p> }
           @if (unavailableKey()) { <p class="results-unavailable" role="status">{{ i18n.text(unavailableKey()!) }} <button type="button" class="secondary" [disabled]="checking() || locked()" (click)="refresh()">{{ i18n.text('ai.check') }}</button></p> }
         @if (pending() && !timedOut() && !presentationJob()) {
           <p role="status">{{ i18n.text('ai.wait', { seconds: catalog()?.timeout_seconds ?? 120 }) }}</p>
@@ -127,6 +127,7 @@ import { AILookbook } from './ai-lookbook';
           [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [resultUrl]="api.aiUrl(job.id, 'preview')"
           [originalRatio]="photo().width / photo().height"
           [timeoutSeconds]="catalog()?.timeout_seconds ?? 120" [timedOut]="timedOut()"
+          [testMode]="!!catalog()?.test_mode" [photoSource]="photo().source"
           [problem]="error()" [checking]="checking()" (back)="classic()"
           (done)="finishPresentation()" (retry)="refresh()" />
         } @placeholder { <p role="status">{{ i18n.text('ai.wait', { seconds: catalog()?.timeout_seconds ?? 120 }) }}</p> }
@@ -174,13 +175,14 @@ export class AIPhotography implements OnInit, OnDestroy {
     const catalog = this.catalog();
     if (this.catalogFailed()) return 'ai.entry.checkFailed';
     if (!catalog) return 'ai.entry.checking';
+    if (catalog.reason === 'testLimit') return 'developer.liveLimit';
     if (catalog.reason === 'limit') return catalog.remaining <= 0 ? 'ai.entry.sessionLimit' : 'ai.entry.dailyLimit';
     if (!catalog.enabled) return ['noKey', 'offline', 'singleOnly'].includes(catalog.reason) ? `ai.${catalog.reason}` : 'ai.status.unavailable';
     return catalog.themes.length ? null : 'ai.entry.noThemes';
   });
   readonly canOpen = computed(() => (!!this.catalog()?.enabled && !this.unavailableKey()) || this.jobs().length > 0);
   readonly canGenerate = computed(() => this.consented() && !!this.catalog()?.themes.some(theme => theme.id === this.themeId()) && !!this.catalog()?.enabled
-    && (this.catalog()?.remaining ?? 0) > 0 && (this.catalog()?.daily_remaining ?? 0) > 0
+    && (!!this.catalog()?.test_unlimited || ((this.catalog()?.remaining ?? 0) > 0 && (this.catalog()?.daily_remaining ?? 0) > 0))
     && !this.checking() && !this.pending() && !this.sending() && !this.locked());
   private readonly studio = viewChild(CreativeStudio);
   private readonly print = viewChild(PhotoPrintAction);

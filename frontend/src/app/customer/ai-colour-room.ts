@@ -1,16 +1,19 @@
 import { AfterViewInit, Component, computed, effect, ElementRef, inject, input, OnDestroy, output, signal, viewChild } from '@angular/core';
-import { AIJob } from '../shared/api';
+import { AIJob, PhotoFile } from '../shared/api';
+import { TestModeBadge } from '../shared/developer-state';
 import { I18n, languages, UiMessage } from '../shared/i18n';
 
 /** Presentation only: the parent retains ownership of the persistent generation job. */
 @Component({
   selector: 'app-ai-colour-room',
+  imports: [TestModeBadge],
   styleUrl: './ai-colour-room.css',
   template: `
     <dialog #dialog class="colour-room" [class.is-revealed]="revealed()" [class.quiet-mode]="quiet()"
             [class.is-stopped]="stopped() || previewFailed()"
             [class.notice-mode]="hasNotice()"
             [attr.aria-labelledby]="viewingOriginal() ? 'original-view-title' : hasNotice() ? 'colour-notice-title' : 'colour-room-title'" (cancel)="leave($event)">
+      <app-test-mode-badge [enabled]="testMode()" [source]="photoSource()" />
       <div class="colour-installation" aria-hidden="true">
         <div class="colour-plane plane-apricot"></div><div class="colour-plane plane-blue"></div>
         <div class="colour-plane plane-coral"></div><div class="colour-disc"></div><div class="colour-line"></div>
@@ -109,6 +112,8 @@ export class AIColourRoom implements AfterViewInit, OnDestroy {
   readonly timedOut = input(false);
   readonly problem = input<UiMessage[] | null>(null);
   readonly checking = input(false);
+  readonly testMode = input(false);
+  readonly photoSource = input<PhotoFile['source']>(undefined);
   readonly back = output<void>();
   readonly done = output<void>();
   readonly retry = output<void>();

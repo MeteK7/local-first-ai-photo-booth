@@ -23,8 +23,8 @@ test('switches the live kiosk in place and keeps admin and customer preferences 
   await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
   await expect(page.getByRole('heading', { name: 'Oturumunuz' })).toBeVisible();
   await expect(page.getByText('Kamera kullanılamıyor', { exact: true })).toBeVisible();
-  // The session already polls its local camera. A switch needs only those existing requests.
-  expect(requests.every(url => new URL(url).pathname === '/api/camera/status')).toBe(true);
+  // Language changes permit the existing camera and read-only developer-status polling only.
+  expect(requests.every(url => ['/api/camera/status', '/api/developer/status'].includes(new URL(url).pathname))).toBe(true);
   page.off('request', track);
   const current = await page.request.get('/api/sessions/current').then(response => response.json());
   expect(current.id).toBe(initial.id);

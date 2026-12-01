@@ -3,10 +3,11 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, message, Overview } from '../shared/api';
 import { I18n, UiMessage } from '../shared/i18n';
+import { DeveloperSettings } from './developer-settings';
 
 @Component({
   selector: 'app-admin',
-  imports: [FormsModule],
+  imports: [FormsModule, DeveloperSettings],
   template: `
     <section class="panel">
       <div class="section-header"><h1>{{ i18n.text('common.admin') }}</h1>
@@ -20,6 +21,7 @@ import { I18n, UiMessage } from '../shared/i18n';
           <div><dt>{{ i18n.text('admin.signedIn') }}</dt><dd>{{ data.username }}</dd></div>
         </dl>
         <h2>{{ i18n.text('admin.storage') }}</h2><p class="storage">{{ data.storage }}</p>
+        @defer (on immediate) { <app-developer-settings /> }
         <h2>{{ i18n.text('admin.recent') }}</h2>
         @if (data.sessions.length) {
           <div class="table-wrap"><table>

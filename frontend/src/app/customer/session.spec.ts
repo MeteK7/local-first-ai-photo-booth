@@ -1,13 +1,45 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
 import { I18n } from '../shared/i18n';
 import { SessionPage } from './session';
+import { AIPhotography } from './ai-photography';
 
 describe('Session page', () => {
+  it('returns from the Lookbook footer to experiences without ending the session or submitting a generation', async () => {
+    TestBed.configureTestingModule({ providers: [provideTranslateService(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(SessionPage), http = TestBed.inject(HttpTestingController);
+    TestBed.inject(I18n).select('en'); fixture.detectChanges();
+    http.expectOne('/api/sessions/current').flush({ id: 'session', state: 'active', experience: 'single' });
+    await Promise.resolve();
+    http.expectOne('/api/sessions/current/photos/latest').flush({ id: 'photo', width: 3000, height: 2000 });
+    await Promise.resolve(); fixture.detectChanges();
+    http.expectOne('/api/sessions/current/photos/creative?asset_id=photo').flush([]);
+    http.expectOne('/api/sessions/current/photos/ai?asset_id=photo').flush({ enabled: true, reason: 'mock', provider: 'mock',
+      themes: [{ id: 'astronaut', names: { en: 'Astronaut', tr: 'Astronot' }, thumbnail: '/example.svg' }], jobs: [],
+      remaining: 3, daily_remaining: 100, consent_version: 'test', timeout_seconds: 120 });
+    http.expectOne(request => request.url.endsWith('/print-jobs')).flush(null);
+    await fixture.whenStable(); fixture.detectChanges();
+    const photography = fixture.debugElement.query(By.directive(AIPhotography)).componentInstance as AIPhotography;
+    await vi.waitFor(() => { fixture.detectChanges(); expect(photography.locked()).toBe(false); });
+    photography.consented.set(true); photography.continue();
+    await fixture.whenStable(); fixture.detectChanges();
+    const back = fixture.nativeElement.querySelector('.session-end .session-experiences') as HTMLButtonElement;
+    expect(back.textContent).toContain('Back to experiences');
+    fixture.componentInstance.busy.set(true); fixture.detectChanges();
+    expect(back.disabled).toBe(true); back.click(); expect(photography.mode()).toBe('themes');
+    fixture.componentInstance.busy.set(false); fixture.detectChanges(); back.click(); fixture.detectChanges();
+    expect(photography.mode()).toBe('choice');
+    expect(fixture.nativeElement.querySelector('.session-experiences')).toBeNull();
+    expect(fixture.componentInstance.active()?.id).toBe('session');
+    expect(fixture.componentInstance.photo()?.id).toBe('photo');
+    http.expectNone(request => request.method === 'POST'); http.verify(); fixture.destroy();
+  });
+
   it('keeps capture disabled when the unavailable state comes from the API', async () => {
     TestBed.configureTestingModule({ providers: [provideTranslateService(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(SessionPage);

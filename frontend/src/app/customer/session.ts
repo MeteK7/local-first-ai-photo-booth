@@ -5,10 +5,18 @@ import { AIPhotography } from './ai-photography';
 import { PhotoPrintAction } from './photo-print';
 import { PhoneDownloadAction } from './phone-download';
 import { I18n, legacyKey, UiMessage } from '../shared/i18n';
+import { DeveloperPhotoSource } from './developer-photo-source';
+import { DeveloperState } from '../shared/developer-state';
 
 @Component({
   selector: 'app-session',
-  imports: [RouterLink, AIPhotography, PhotoPrintAction, PhoneDownloadAction],
+  imports: [RouterLink, AIPhotography, PhotoPrintAction, PhoneDownloadAction, DeveloperPhotoSource],
+  styles: [`
+    .camera-capture-controls { display: contents; }
+    .developer-capture { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .6fr); gap: 32px; align-items: start; }
+    .developer-capture > .camera-capture-controls { display: block; }
+    @media (max-width: 900px) { .developer-capture { grid-template-columns: 1fr; } }
+  `],
   template: `
     <section class="panel session" aria-labelledby="session-title">
       <header class="session-header">
@@ -43,7 +51,8 @@ import { I18n, legacyKey, UiMessage } from '../shared/i18n';
             <app-ai-photography [photo]="result" [sessionBusy]="busy()" />
           }
         } @else {
-          <div class="session-capture">
+          <div class="session-capture" [class.developer-capture]="active()?.is_test && !isFilmstrip()">
+            <div class="camera-capture-controls">
             @if (isFilmstrip() && !filmstripComplete()) {
               <div class="session-progress-group" role="status" aria-atomic="true">
                 <p class="session-progress">{{ i18n.text('session.progress', { current: shotsTaken() + 1, total: shotsRequired() }) }}</p>
@@ -73,7 +82,7 @@ import { I18n, legacyKey, UiMessage } from '../shared/i18n';
                 <div class="camera-state" role="status">{{ i18n.notices(cameraCaption()) }}</div>
               }
               <button type="button" class="primary icon-action capture-action"
-                      [disabled]="busy() || !frameUrl() || camera()?.state !== 'ready'"
+                      [disabled]="busy() || (!active()?.is_test && (!frameUrl() || camera()?.state !== 'ready'))"
                       (click)="takePhoto()">
                 <span class="shutter-disc" aria-hidden="true"><span class="action-icon shutter-icon"></span></span>
                 <span>{{ captureLabel() }}</span>
@@ -82,9 +91,17 @@ import { I18n, legacyKey, UiMessage } from '../shared/i18n';
                 <p class="session-capture-note">{{ introduction() }}</p>
               }
             }
+            </div>
+            @if (active()?.is_test && !isFilmstrip()) {
+              @defer (on immediate) { <app-developer-photo-source [busy]="busy()" (busyChange)="busy.set($event)" (selected)="useTestPhoto($event)" /> }
+            }
           </div>
         }
         <footer class="session-end">
+          @if (lookbookActive()) {
+            <button type="button" class="secondary session-experiences" [disabled]="busy() || sharing() || printing()"
+                    (click)="backToExperiences()">{{ i18n.text('ai.lookbook.experiences') }}</button>
+          }
           @if (photo()) {
             <p class="session-end-note">{{ i18n.text('session.endNote') }}</p>
           }
@@ -106,6 +123,7 @@ import { I18n, legacyKey, UiMessage } from '../shared/i18n';
 export class SessionPage implements OnInit, OnDestroy {
   protected readonly i18n = inject(I18n);
   protected readonly api = inject(Api);
+  private readonly developer = inject(DeveloperState);
   private readonly router = inject(Router);
   readonly active = signal<Session | null>(null);
   readonly loading = signal(true);
@@ -118,6 +136,7 @@ export class SessionPage implements OnInit, OnDestroy {
   private readonly printAction = viewChild(PhotoPrintAction);
   private readonly phoneDownload = viewChild(PhoneDownloadAction);
   private readonly studio = viewChild(AIPhotography);
+  readonly lookbookActive = computed(() => this.studio()?.showLookbook() ?? false);
   readonly printing = computed(() => this.printAction()?.pending() || this.studio()?.printing() || false);
   readonly sharing = computed(() => this.phoneDownload()?.pending() || this.studio()?.sharing() || false);
   readonly countdown = signal(0);
@@ -181,6 +200,7 @@ export class SessionPage implements OnInit, OnDestroy {
         this.photo.set(progress.result);
       } else {
         this.photo.set(await this.api.latestPhoto());
+        if (this.active()?.is_test) this.developer.source.set(this.photo()?.source);
       }
     } catch (error) {
       this.error.set(message(error, 'messages.savedPhotoCheck'));
@@ -232,7 +252,12 @@ export class SessionPage implements OnInit, OnDestroy {
     if (previous) URL.revokeObjectURL(previous);
   }
 
+  backToExperiences(): void { if (!this.busy()) this.studio()?.choose(); }
+
   async takePhoto(): Promise<void> {
+    if (this.active()?.is_test && (!this.frameUrl() || this.camera()?.state !== 'ready')) {
+      this.error.set([{ key: 'developer.cameraDisconnected' }]); return;
+    }
     if (this.busy() || !this.frameUrl() || this.camera()?.state !== 'ready') return;
     this.busy.set(true);
     this.error.set(null);
@@ -243,6 +268,7 @@ export class SessionPage implements OnInit, OnDestroy {
         this.shotsTaken.update(count => count + 1);
         if (!this.isFilmstrip()) {
           this.photo.set(captured);
+          if (this.active()?.is_test) this.developer.source.set('camera');
           return;
         }
         if (!this.filmstripComplete()) {
@@ -282,6 +308,11 @@ export class SessionPage implements OnInit, OnDestroy {
     } finally {
       this.capturing.set(false);
     }
+  }
+
+  useTestPhoto(photo: Photo): void {
+    clearTimeout(this.timer); this.setFrame(null); this.photo.set(photo);
+    this.developer.source.set(photo.source); this.error.set(null);
   }
 
   private async waitForLiveView(): Promise<void> {
@@ -328,6 +359,7 @@ export class SessionPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stopped = true;
+    this.developer.source.set(undefined);
     clearTimeout(this.timer);
     this.setFrame(null);
   }

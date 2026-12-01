@@ -25,6 +25,30 @@ async function setup() {
 describe('Lookbook presentation', () => {
   mockModalDialogs();
 
+  it('labels the original clearly and keeps empty notices out of the live Lookbook', async () => {
+    const { fixture } = await setup();
+    fixture.componentRef.setInput('catalog', { ...catalog, provider: 'gemini', reason: 'ready' });
+    fixture.detectChanges();
+    const ticket = fixture.nativeElement.querySelector('.customer-ticket') as HTMLButtonElement;
+    expect(ticket.textContent).toContain('YOUR ORIGINAL PHOTO');
+    expect(ticket.textContent).not.toContain('Your original is safe');
+    expect(fixture.nativeElement.querySelector('.disclosure')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.lookbook-notices')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.create-field').textContent).not.toContain('your original stays safe');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(ticket.textContent).toContain('ORİJİNAL FOTOĞRAFIN');
+    fixture.destroy();
+  });
+
+  it('retains simulation disclosures and recovery notices beside the larger theme previews', async () => {
+    const { fixture } = await setup();
+    expect(fixture.nativeElement.querySelector('.mock-notice')).not.toBeNull();
+    fixture.componentRef.setInput('catalog', { ...catalog, provider: 'gemini', reason: 'ready' });
+    fixture.componentRef.setInput('problem', [{ key: 'ai.status.replayMiss' }]); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('No saved replay matches');
+    fixture.destroy();
+  });
+
   it('uses only configured themes, localized names and the configured thumbnail for custom themes', async () => {
     const { fixture, component } = await setup();
     const cards = fixture.nativeElement.querySelectorAll('.theme-card') as NodeListOf<HTMLButtonElement>;
@@ -64,7 +88,6 @@ describe('Lookbook presentation', () => {
     fixture.nativeElement.querySelector('.create-action').click(); expect(create).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain("session's AI generation allowance is used");
     expect(fixture.nativeElement.querySelector('.dock-back')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.lookbook-nav .quiet').disabled).toBe(false);
     fixture.destroy();
   });
 
@@ -82,16 +105,18 @@ describe('Lookbook presentation', () => {
     fixture.destroy();
   });
 
-  it('uses Back to experiences as its navigation without creating a generation', async () => {
+  it('keeps saved photos available in the compact heading without creating a generation', async () => {
     const { fixture, component } = await setup();
-    const experiences = vi.fn(), create = vi.fn();
-    component.experiences.subscribe(experiences); component.create.subscribe(create);
-    expect(fixture.nativeElement.textContent).not.toContain('Back to Classic');
-    const back = fixture.nativeElement.querySelector('.lookbook-nav .quiet') as HTMLButtonElement;
-    expect(back.textContent).toContain('Back to experiences'); back.click();
-    expect(experiences).toHaveBeenCalledOnce(); expect(create).not.toHaveBeenCalled();
+    const results = vi.fn(), create = vi.fn();
+    component.results.subscribe(results); component.create.subscribe(create);
+    fixture.componentRef.setInput('hasResults', true); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.lookbook-nav')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Back to experiences');
+    const saved = fixture.nativeElement.querySelector('.lookbook-context .saved-action') as HTMLButtonElement;
+    expect(saved.textContent).toContain('View saved AI photos'); saved.click();
+    expect(results).toHaveBeenCalledOnce(); expect(create).not.toHaveBeenCalled();
     fixture.componentRef.setInput('locked', true); fixture.detectChanges();
-    expect(back.disabled).toBe(true); back.click(); expect(experiences).toHaveBeenCalledOnce();
+    expect(saved.disabled).toBe(true); saved.click(); expect(results).toHaveBeenCalledOnce();
     fixture.destroy();
   });
 });

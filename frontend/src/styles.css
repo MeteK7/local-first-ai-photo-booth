@@ -488,6 +488,26 @@ body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .quiet-link { f
   .session:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .session-end .secondary { font-size: 20px; }
 }
 
+/* Keep Lookbook navigation below the photographs and the session actions together. */
+.session:has(.lookbook) .session-end-actions { display: flex; grid-column: 3; grid-row: 1; flex-wrap: nowrap; gap: 10px; }
+.session:has(.lookbook) .session-experiences { grid-column: 1; grid-row: 1; justify-self: start; border: 0; background: transparent; }
+.session:has(.lookbook) :is(.session-cancel, .session-finish) { grid-column: auto; grid-row: auto; }
+@media (min-aspect-ratio: 1 / 1) and (min-width: 701px) {
+  body:has(.lookbook) .site-header { min-block-size: 84px; padding-block: 10px; }
+  .shell:has(.session .lookbook) { padding-block: 16px; }
+  .session:has(.lookbook) { min-block-size: calc(100dvh - 116px); gap: 16px; }
+}
+@media (max-aspect-ratio: 1 / 1) {
+  .session:has(.lookbook) .session-end { grid-template-columns: minmax(0, 1fr) auto; }
+  .session:has(.lookbook) .session-end-note { grid-column: 1 / -1; grid-row: 1; text-align: start; }
+  .session:has(.lookbook) .session-experiences { grid-column: 1; grid-row: 2; }
+  .session:has(.lookbook) .session-end-actions { grid-column: 2; grid-row: 2; }
+}
+@media (max-width: 700px) {
+  .session:has(.lookbook) .session-experiences { grid-column: 1 / -1; inline-size: 100%; }
+  .session:has(.lookbook) .session-end-actions { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* Keep the existing Cancel / Finish pair together on the AI results screen. */
 .session:has(.ai-results-screen) .session-end { grid-template-columns: minmax(0, 1fr) auto; }
 .session:has(.ai-results-screen) .session-end-note { grid-column: 1; grid-row: 1; text-align: start; }
