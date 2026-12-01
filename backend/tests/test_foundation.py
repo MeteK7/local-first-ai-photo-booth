@@ -358,6 +358,7 @@ def sculpture_jpeg(slot):
     ("new-year", {"count": 4, "template": "glittering-welcome"}, (1800, 1200), "Photo", False),
     *[pytest.param("new-year", {"count": 4, "template": template}, (1800, 1200), "Photo", False, id=template)
       for template in ("burgundy-celebration", "retro-confetti", "aurora-celebration")],
+    pytest.param("new-year", {"count": 3, "template": "party-after-dark", "version": 2}, (1200, 1800), "Photo", False, id="party-three-shot"),
     pytest.param("time-sculpture", {"count": 4}, (1800, 1200), "Photo", True, id="sculpture-fallback"),
     pytest.param("time-sculpture", {"count": 4}, (1800, 1200), "Photo", False, id="sculpture-composite"),
 ])
@@ -383,7 +384,7 @@ def test_multi_photo_resumes_and_delivers_the_same_result(settings, monkeypatch,
         selection = {"experience": experience, "version": 1, **options}
         count = selection["count"]
         body = {"experience": "filmstrip", "multi_photo_plan": selection}
-        for changes in ({"count": 1}, {"count": 7}, {"layout": "album"}, {"version": 2}):
+        for changes in ({"count": 1}, {"count": 7}, {"layout": "album"}, {"version": 3 if selection["version"] == 2 else 2}):
             revised = {**selection, **changes}
             assert owner.post("/api/sessions", json={**body, "multi_photo_plan": revised}, headers=HEADERS).status_code == 422
         assert owner.post("/api/sessions", json={**body, "experience": "single"}, headers=HEADERS).status_code == 422

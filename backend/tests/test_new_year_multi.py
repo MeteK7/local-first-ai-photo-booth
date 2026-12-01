@@ -7,7 +7,7 @@ from PIL import Image, ImageChops
 from pydantic import ValidationError
 
 from app.multi_photo import NewYearPlan, NewYearTemplate, capture_directions, print_layout, StripLayout
-from app.new_year_multi import (WINDOWS, artwork_path, artwork_size, placement_window, print_size,
+from app.new_year_multi import (LEGACY_PARTY_WINDOWS, WINDOWS, artwork_path, artwork_size, placement_window, print_size,
                                preview_size, render_new_year, window_mask)
 from app.sessions import PLAN_ADAPTER, router
 
@@ -53,6 +53,43 @@ def test_new_year_plan_round_trips_and_rejects_wrong_counts(template):
         NewYearPlan(template=template, count=4 if template.count == 5 else 5)
     with pytest.raises(ValidationError):
         PLAN_ADAPTER.validate_python({**selected.model_dump(), "template": "untrusted-path"})
+
+
+def test_party_uses_three_captures_repeats_them_and_keeps_the_2027_panel():
+    template = NewYearTemplate.PARTY_AFTER_DARK
+    plan = NewYearPlan(template=template, count=3)
+    assert plan.version == 2 and template.count == 3
+    assert [window.photo for window in WINDOWS[template]] == [0, 1, 2, 0, 1, 2]
+    with pytest.raises(ValidationError):
+        NewYearPlan(template=template, version=2, count=4)
+    with pytest.raises(ValidationError):
+        NewYearPlan(template=template, version=1, count=3)
+    sources = [Image.new('RGB', (180, 120), color) for color in ('red', 'green', 'blue')]
+    try:
+        with Image.open(artwork_path(template)) as overlay, Image.open(BytesIO(render_new_year(sources, plan))) as result:
+            # This was the fourth capture in the previous artwork; it now contains the supplied 2027 decoration.
+            point = (847, 997)
+            assert overlay.getpixel(point)[3] == 255
+            expected = overlay.getpixel(point)[:3]
+            actual = result.getpixel((round(point[0] * 1200 / 1024), round(point[1] * 1800 / 1536)))
+            assert max(abs(a - b) for a, b in zip(actual, expected, strict=True)) < 15
+    finally:
+        for source in sources: source.close()
+
+
+def test_previous_party_sessions_still_render_all_four_saved_captures():
+    plan = NewYearPlan(template=NewYearTemplate.PARTY_AFTER_DARK, version=1, count=4)
+    assert PLAN_ADAPTER.validate_json(plan.model_dump_json()) == plan
+    sources = [Image.new('RGB', (180, 120), color) for color in ('red', 'green', 'blue', 'yellow')]
+    try:
+        with Image.open(BytesIO(render_new_year(sources, plan))) as result:
+            for window in LEGACY_PARTY_WINDOWS:
+                x, y = (round(sum(point[axis] for point in window.corners) / 4) for axis in (0, 1))
+                actual = result.getpixel((round(x * 1200 / 1024), round(y * 1800 / 1536)))
+                expected = sources[window.photo].getpixel((0, 0))
+                assert max(abs(a - b) for a, b in zip(actual, expected, strict=True)) < 5
+    finally:
+        for source in sources: source.close()
 
 
 def test_new_year_catalog_previews_and_invalid_template():

@@ -12,7 +12,7 @@ const templates: NewYearChoice[] = ['midnight-memories', 'fresh-chapter', 'party
   'radiant-welcome', 'hello-2027', 'glittering-welcome', 'welcome-celebration', 'champagne-cheers', 'new-years-eve',
   'burgundy-celebration', 'retro-confetti', 'aurora-celebration'].map(id => ({
   id: id as NewYearChoice['id'],
-  default_plan: { experience: 'new-year', version: 1, template: id as NewYearChoice['id'], count: id === 'fresh-chapter' ? 5 : 4 },
+  default_plan: { experience: 'new-year', version: id === 'party-after-dark' ? 2 : 1, template: id as NewYearChoice['id'], count: id === 'fresh-chapter' ? 5 : id === 'party-after-dark' ? 3 : 4 },
   preview: '/api/sample/' + id, size: isLandscape(id) ? '6 × 4 in' : '4 × 6 in',
   preview_width: isLandscape(id) ? 720 : 480,
   preview_height: isLandscape(id) ? 480 : 720,
@@ -132,6 +132,9 @@ describe('Multi-photo New Year frames', () => {
     cards[2].click();
     fixture.detectChanges();
     expect(fixture.componentInstance.plan()).toEqual(templates[2].default_plan);
+    expect(fixture.componentInstance.plan()?.count).toBe(3);
+    expect(cards[2].textContent).toContain('3 fotoğraf');
+    expect(element.querySelector('.multi-photo-description')!.textContent).toContain('Üç fotoğraf');
     const selected = templates.find(template => template.id === id)!;
     Array.from(cards).find(card => card.querySelector('img')?.getAttribute('src') === selected.preview)!.click();
     fixture.detectChanges();

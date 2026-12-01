@@ -384,13 +384,13 @@ p, dt { color: var(--muted); line-height: 1.6; }
 @media (min-width: 1100px) {
   .shell:has(.multi-new-year-options) { width: 100%; }
   .multi-photo:has(.multi-new-year-options) { max-width: none; }
-  /* Preserve the original cards: (860px panel - 110px padding - 2px border - 30px gaps) / 4. */
-  .multi-new-year-options { grid-template-columns: repeat(auto-fill, 179.5px); }
+  /* Keep the original minimum card width and fill the collection controls' full width. */
+  .multi-new-year-options { grid-template-columns: repeat(auto-fit, minmax(179.5px, 1fr)); }
 }
 @media (min-width: 1440px) {
   .shell:has(#studio-new-year-options:not([hidden])) { width: 100%; }
-  /* Preserve the original cards: (1280px shell - 144px shell padding - 110px panel padding - 2px border - 30px gaps) / 4. */
-  #studio-new-year-options .studio-frame-options { grid-template-columns: repeat(auto-fill, 248.5px); }
+  /* Keep the original minimum card width and distribute spare space across the row. */
+  #studio-new-year-options .studio-frame-options { grid-template-columns: repeat(auto-fill, minmax(248.5px, 1fr)); }
 }
 .studio-caption :is(h3, p) { margin: 0 0 8px; }
 .studio-caption h3 { font-size: 1rem; }

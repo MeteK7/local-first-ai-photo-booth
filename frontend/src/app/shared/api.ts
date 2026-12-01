@@ -62,7 +62,7 @@ export type NewYearTemplate = 'midnight-memories' | 'fresh-chapter' | 'party-aft
 
 export interface NewYearPlan {
   experience: 'new-year';
-  version: 1;
+  version: 1 | 2;
   template: NewYearTemplate;
   count: number;
 }

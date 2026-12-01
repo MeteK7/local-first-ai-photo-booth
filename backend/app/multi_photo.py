@@ -94,20 +94,30 @@ class NewYearTemplate(StrEnum):
 
     @property
     def count(self) -> int:
-        return 5 if self == NewYearTemplate.FRESH_CHAPTER else 4
+        return 5 if self == NewYearTemplate.FRESH_CHAPTER else 3 if self == NewYearTemplate.PARTY_AFTER_DARK else 4
 
 
 class NewYearPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     experience: Literal["new-year"] = "new-year"
-    version: Literal[1] = 1
+    version: Literal[1, 2] = 1
     template: NewYearTemplate
-    count: int = Field(default=4, ge=4, le=5, strict=True)
+    count: int = Field(default=4, ge=3, le=5, strict=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def current_template_version(cls, value):
+        if isinstance(value, dict) and value.get("template") == NewYearTemplate.PARTY_AFTER_DARK and "version" not in value:
+            return {**value, "version": 2}
+        return value
 
     @model_validator(mode="after")
     def validate_template_count(self):
-        if self.count != self.template.count:
+        legacy_party = self.template == NewYearTemplate.PARTY_AFTER_DARK and self.version == 1
+        if self.version != 1 and self.template != NewYearTemplate.PARTY_AFTER_DARK:
+            raise ValueError("Unsupported New Year template version.")
+        if self.count != (4 if legacy_party else self.template.count):
             raise ValueError("The number of photos must match the New Year template.")
         return self
 

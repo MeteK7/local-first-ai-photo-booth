@@ -17,7 +17,7 @@ from app.new_year_multi import WINDOWS, artwork_path, artwork_size, window_mask
 SOURCES = {
     NewYearTemplate.MIDNIGHT_MEMORIES: "ChatGPT Image Nov 23, 2026, 10_21_42 PM.png",
     NewYearTemplate.FRESH_CHAPTER: "ChatGPT Image Nov 23, 2026, 10_24_54 PM.png",
-    NewYearTemplate.PARTY_AFTER_DARK: "ChatGPT Image Nov 23, 2026, 10_24_44 PM.png",
+    NewYearTemplate.PARTY_AFTER_DARK: "2027_brightened.png",
     NewYearTemplate.SPARKLE_SEASON: "ChatGPT Image Nov 23, 2026, 10_24_19 PM.png",
     NewYearTemplate.RADIANT_WELCOME: "Radiant Welcome 2027 Celebration Collage.png",
     NewYearTemplate.HELLO_2027: "Hello 2027 Celebration Collage.png",
