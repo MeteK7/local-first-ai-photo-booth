@@ -21,6 +21,7 @@ from app.camera import Camera, CameraFailure, CameraStatus
 from app.config import Settings
 from app.creative import RenderQueue, creative_worker, router as creative_router
 from app.db import make_engine
+from app.developer import DeveloperMode, developer_timer, router as developer_router
 from app.downloads import delivery_listener, router as downloads_router
 from app.i18n import LocalizedError, UiMessage, camera_messages, legacy_messages
 from app.media import MEDIA_AREAS, prepare_storage
@@ -32,7 +33,7 @@ log = logging.getLogger("uvicorn.error")
 LOCAL_ORIGINS = {
     f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (4200, 8000)
 }
-SCHEMA_REVISION = "20261129_12"
+SCHEMA_REVISION = "20261201_13"
 
 
 def error_response(status: int, detail: str, messages: list[UiMessage] | None = None,
@@ -56,12 +57,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except OSError:
             log.error("Cannot prepare the configured photo storage.")
         log.info("Photo booth started.")
+        app.state.developer.reset()
         try:
             async with delivery_listener(settings, app.state.db) as base:
                 app.state.download_base = base
-                async with (print_worker(settings, app.state.db),
+                async with (print_worker(settings, app.state.db, app.state.developer),
                             creative_worker(settings, app.state.db, app.state.creative_queue),
-                            ai_worker(settings, app.state.db, app.state.ai_wake)):
+                            ai_worker(settings, app.state.db, app.state.ai_wake),
+                            developer_timer(app.state.developer)):
                     yield
         finally:
             camera.close()
@@ -71,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Local Photo Booth", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
     app.state.db = sessionmaker(engine, expire_on_commit=False)
+    app.state.developer = DeveloperMode(settings, app.state.db)
     app.state.settings = settings
     app.state.login_throttle = LoginThrottle()
     app.state.camera = camera
@@ -146,6 +150,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(creative_router)
     app.include_router(legacy_effect_router)
     app.include_router(admin_router)
+    app.include_router(developer_router)
     index = settings.frontend_dir / "index.html"
     if index.is_file():
         def spa():

@@ -41,6 +41,16 @@ class Settings(BaseSettings):
     ai_input_max_edge: int = Field(default=2048, ge=1024, le=3072)
     ai_timezone: str = "Europe/Istanbul"
     ai_mock_delay_seconds: float = Field(default=0.8, ge=0, le=5)
+    ai_prompt_version: str = Field(default="1", min_length=1, max_length=64)
+    developer_timeout_minutes: int = Field(default=60, ge=1, le=480)
+    developer_ai_mode: Literal["live", "replay", "simulate"] = "simulate"
+    developer_simulate_delay_seconds: float = Field(default=5, ge=0, le=120)
+    developer_simulate_outcome: Literal["success", "failure", "refusal", "timeout"] = "success"
+    developer_replay_allow_live: bool = False
+    developer_live_daily_cap: int = Field(default=10, ge=0, le=1000)
+    developer_previous_hours: int = Field(default=24, ge=1, le=8760)
+    developer_samples_dir: Path | None = None
+    developer_replay_dir: Path | None = None
 
     @field_validator("ai_timezone")
     @classmethod

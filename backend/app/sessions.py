@@ -12,6 +12,7 @@ from app.creative_sequences import creative_boxes
 from app.db import Base
 from app.filmstrip import dimensions, frame_boxes
 from app.i18n import DEFAULT_LOCALE, Locale, translate
+from app.i18n import LocalizedError
 from app.motion_study import MOTION_DESIGNS, motion_preview
 from app.multi_photo import (
     DEFAULT_PLAN, LEGACY_STRIP_FILENAME, MAX_FRAMES, MIN_FRAMES, BetweenFramesPlan, CaptureDirections, CapturePlan,
@@ -55,6 +56,8 @@ class BoothSession(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_test: Mapped[bool] = mapped_column(server_default="false")
+    test_config: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
 
     def capture_plan(self) -> CapturePlan:
         return DEFAULT_PLAN if self.multi_photo_plan is None else PLAN_ADAPTER.validate_python(self.multi_photo_plan)
@@ -85,6 +88,7 @@ class SessionView(BaseModel):
     started_at: datetime
     expires_at: datetime
     ended_at: datetime | None
+    is_test: bool = False
 
 
 class FinishRequest(BaseModel):
@@ -196,11 +200,16 @@ def preview_new_year(template: NewYearTemplate):
 def start(request: Request, response: Response, body: StartRequest | None = None,
           booth_customer: str | None = Cookie(default=None)):
     now = datetime.now(UTC)
-    with request.app.state.db.begin() as db:
+    runtime = request.app.state.developer
+    with runtime.lock, request.app.state.db.begin() as db:
+        runtime.refresh()
         existing = active_session(db, booth_customer, now, lock=True)
         if existing:
             response.status_code = 200
             return existing
+        if runtime.enabled and runtime.clock() >= runtime.expires_at:
+            raise LocalizedError(409, "developer.activeSession")
+        test_config = runtime.snapshot()
         token = issue_token()
         plan = body.multi_photo_plan if body else None
         if isinstance(plan, TimeSculpturePlan) and not request.app.state.settings.time_sculpture_enabled:
@@ -210,6 +219,7 @@ def start(request: Request, response: Response, body: StartRequest | None = None
             expires_at=now + LIFETIME,
             experience=body.experience if body is not None else Experience.SINGLE,
             multi_photo_plan=plan.model_dump(mode="json") if plan is not None else None,
+            is_test=test_config is not None, test_config=test_config,
         )
         db.add(session)
         db.flush()
@@ -217,7 +227,8 @@ def start(request: Request, response: Response, body: StartRequest | None = None
             COOKIE, token, httponly=True, samesite="strict", path="/api/sessions",
             max_age=int(LIFETIME.total_seconds()),
         )
-        return session
+        result = session
+    return result
 
 
 @router.post("/current/finish", response_model=SessionView)
@@ -232,4 +243,6 @@ def finish(body: FinishRequest, request: Request, response: Response,
             raise HTTPException(404, "There is no active session.")
         session.finish(body.state, now)
         response.delete_cookie(COOKIE, path="/api/sessions", httponly=True, samesite="strict")
-        return session
+        result = session
+    request.app.state.developer.refresh()
+    return result

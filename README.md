@@ -88,6 +88,41 @@ Themes are database configuration with English/Turkish names, a prompt, a local 
 
 The consent notice discloses processing outside Türkiye and [Google's 55-day abuse-monitoring retention](https://aistudio.google.com/docs/usage-policies). Requests are stateless and contain no conversation history or stored Interactions; this does not remove Google's abuse-monitoring retention. Use a paid project: [Google's terms](https://aistudio.google.com/docs/terms) say unpaid services must not receive personal information. Local originals and results follow the existing operator-managed retention: finishing a session does not delete files. See `docs/testing/ai-photography.md` for setup and verification.
 
+## Developer test mode
+
+Apply the new migration once, with the booth stopped:
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic -c .\backend\alembic.ini upgrade head
+```
+
+Revision `20261201_13` adds test flags and configuration snapshots to existing session, AI-job, usage and print records, plus photo-source, prompt-version and print-startup identifiers. It creates no new tables and leaves existing photos intact. Only the isolated test database is migrated by automated tests; update your booth database using the command above.
+
+Start the booth normally, sign in to **Administration**, and enable **temporary developer mode**. The existing administrator password protects these controls; if you have no account, use the `create-admin operator` command in setup above. Finish or cancel any active session first. Start **Single Photo** to see **Previous capture**, **Sample photo** and **Imported** next to the camera. No camera is required. These choices save an original through the normal capture storage, then open the real Classic/AI customer screens. The TEST MODE badge shows the selected source, including inside the waiting/reveal screen.
+
+Configure the following in your local `.env`, then restart and re-enable the Administration toggle:
+
+```dotenv
+PHOTOBOOTH_DEVELOPER_AI_MODE=simulate
+PHOTOBOOTH_DEVELOPER_SIMULATE_DELAY_SECONDS=5
+PHOTOBOOTH_DEVELOPER_SIMULATE_OUTCOME=success
+PHOTOBOOTH_DEVELOPER_TIMEOUT_MINUTES=60
+PHOTOBOOTH_DEVELOPER_LIVE_DAILY_CAP=10
+PHOTOBOOTH_DEVELOPER_REPLAY_ALLOW_LIVE=0
+```
+
+- `simulate` uses the existing Mock provider with a 0–120 second delay (default 5). Outcomes are `success`, `failure`, `refusal` and `timeout`. Success returns the existing labelled sample image; it does not edit the selected face. Timeout waits until the displayed maximum wait. No network probe or API request is made.
+- `replay` uses an explicitly saved real result. The selected upload photo, theme, model, full prompt, `PHOTOBOOTH_AI_PROMPT_VERSION` (default `1`), aspect ratio and output size must all match. A miss fails clearly. Keep `PHOTOBOOTH_DEVELOPER_REPLAY_ALLOW_LIVE=0` for credit-free testing. Setting it to `1` explicitly permits a Gemini call on a miss, subject to consent and the separate live test cap.
+- `live` uses the configured Gemini key and model and can spend credits. Actual calls, including retries and replay fallbacks, share the separate test cap (default 10 per day in the configured AI timezone). Simulations and replay hits still work when that cap is exhausted. Customer AI caps and usage statistics exclude test data.
+
+The sample picker reuses the bundled portrait, a landscape presentation of that portrait, and the existing group sample. Add your own JPEG, PNG or WebP files directly to `data/developer-samples` (create the folder if needed), or set `PHOTOBOOTH_DEVELOPER_SAMPLES_DIR` to an absolute local folder. Reopen Single Photo to refresh the list. Imported images are limited to 32 MB / 50 megapixels. **Previous capture** lists up to 30 recent saved originals whose files still exist, within `PHOTOBOOTH_DEVELOPER_PREVIOUS_HOURS` (default 24). This eligibility window does not delete files or change customer retention; local originals currently remain until the operator removes them.
+
+To save a real result, open **Administration → Saved replay set**, select the completed Gemini result, inspect its preview and choose **Save this result for replay**. Nothing is saved automatically. Only the chosen result and matching hashes/settings are copied into `data/developer-replay`; the source photo is not copied into the cache. To reproduce it later, reuse that original capture or import its unchanged original JPEG, select the same theme/print format and retain the same model/prompt settings. **Clear replay cache** removes these cache copies, leaving original photos and session results intact; end active sessions first. `PHOTOBOOTH_DEVELOPER_REPLAY_DIR` optionally changes the cache folder.
+
+Test printing writes the selected image to `data/test-prints/<print-job-id>.jpg`. Physical printing requires the separate **Send test prints to the physical printer** switch in Administration and a configured printer. It is off by default and resets when developer mode ends or the app restarts. Test sessions and usage rows are marked as test data and excluded from customer history/statistics; they remain in local storage for inspection.
+
+Turn developer mode off in Administration after finishing the active session. It also turns off after the configured time; an active session can finish before that happens. Mode and physical-print switches are locked during active sessions. Every switch is timestamped in `data/developer-mode.log` and the server log. Every restart starts in customer mode and closes leftover test sessions. Use the normal single-process `scripts/start.ps1` launcher; the temporary switch belongs to that running booth process. With developer mode off, the existing camera, Classic, AI, QR and print behavior applies.
+
 ## Download on a phone
 
 Choose **Download on phone** below the original, Multi-Photo Studio composition, or selected Creative Studio treatment. Scan the QR code with a phone on the same Wi-Fi. Each code downloads the version selected when the code was issued. A code expires after 10 minutes by default. Finishing the session keeps the link usable until expiry. Canceling the session invalidates the link.
@@ -127,6 +162,6 @@ npm --prefix .\frontend run build
 npm --prefix .\frontend run e2e
 ```
 
-PostgreSQL integration tests use the local `photobooth_test` database and apply the pending migrations. They do not empty or reset databases. For the browser test, set `PHOTOBOOTH_DB_NAME=photobooth_test` in the server terminal and use an isolated `PHOTOBOOTH_DATA_ROOT`. The browser test uses installed Microsoft Edge (set `PHOTOBOOTH_EDGE_PATH` if browser discovery fails), reloads a real customer session, and rejects non-local page requests.
+PostgreSQL integration tests use the local `photobooth_test` database and apply the pending migrations. They do not empty or reset databases. Developer-mode tests close leftover active sessions in this guarded test database so global mode switching can be tested. Stop `tests/serve_mock_booth.py` before running backend integration tests: both use the same persistent test queues. For the browser test, set `PHOTOBOOTH_DB_NAME=photobooth_test` in the server terminal and use an isolated `PHOTOBOOTH_DATA_ROOT`. The browser test uses installed Microsoft Edge (set `PHOTOBOOTH_EDGE_PATH` if browser discovery fails), reloads a real customer session, and rejects non-local page requests.
 
 See `docs/decisions/stage1.md` for the application and security boundaries.

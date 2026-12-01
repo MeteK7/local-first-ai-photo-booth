@@ -43,6 +43,7 @@ class OriginalPhoto(Base):
     byte_size: Mapped[int]
     width: Mapped[int]
     height: Mapped[int]
+    source: Mapped[str] = mapped_column(String(16), server_default="camera")
 
 
 class Filmstrip(Base):
@@ -81,6 +82,7 @@ class PhotoView(BaseModel):
     byte_size: int
     width: int
     height: int
+    source: str = "camera"
 
 
 class FilmstripView(BaseModel):
@@ -226,20 +228,36 @@ def capture(body: CaptureRequest, request: Request, response: Response,
                 return originals[slot - 1]
             if slot > count or slot != len(originals) + 1:
                 raise HTTPException(409, "This frame is outside the remaining capture sequence.")
+        if session.is_test and request.app.state.camera.status().state != "ready":
+            raise LocalizedError(409, "developer.cameraDisconnected")
         jpeg = request.app.state.camera.capture(session.id)
-        try:
-            width, height = jpeg_dimensions(jpeg)
-        except ValueError:
-            raise HTTPException(502, "The camera returned an invalid JPEG.") from None
-        photo = OriginalPhoto(id=uuid4(), session_id=session.id, request_id=body.request_id, capture_slot=slot,
-                              captured_at=datetime.now(UTC), byte_size=len(jpeg), width=width, height=height)
-        db.add(photo)
-        db.flush()
-        try:
-            save_original(request.app.state.settings.data_root, photo.id, jpeg)
-        except (OSError, ValueError):
-            raise HTTPException(503, "Could not save the photo. Ask the booth operator to check storage.") from None
-        return photo
+        return persist_capture(db, request.app.state.settings.data_root, session, body.request_id, jpeg, slot)
+
+
+def persist_capture(db, root, session, request_id, jpeg, slot=None, source="camera"):
+    try:
+        width, height = jpeg_dimensions(jpeg)
+    except ValueError:
+        raise HTTPException(502, "The camera returned an invalid JPEG.") from None
+    photo = OriginalPhoto(id=uuid4(), session_id=session.id, request_id=request_id, capture_slot=slot,
+                          captured_at=datetime.now(UTC), byte_size=len(jpeg), width=width, height=height, source=source)
+    db.add(photo)
+    db.flush()
+    try:
+        save_original(root, photo.id, jpeg)
+    except (OSError, ValueError):
+        raise HTTPException(503, "Could not save the photo. Ask the booth operator to check storage.") from None
+    return photo
+
+
+def store_capture(request, token, request_id, jpeg, source):
+    with request.app.state.db.begin() as db:
+        session = require_session(db, token, lock=True)
+        if not session.is_test or session.experience != Experience.SINGLE:
+            raise LocalizedError(404, "developer.disabled")
+        existing = db.scalar(select(OriginalPhoto).where(OriginalPhoto.session_id == session.id,
+                                                      OriginalPhoto.request_id == request_id))
+        return existing or persist_capture(db, request.app.state.settings.data_root, session, request_id, jpeg, source=source)
 
 
 def stored_file(request: Request, area: str, asset_id: UUID) -> Path:

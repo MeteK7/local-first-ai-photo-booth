@@ -125,7 +125,7 @@ def overview(request: Request, booth_admin: str | None = Cookie(default=None)):
             "storage": str(request.app.state.settings.data_root),
             "sessions": [
                 SessionView.model_validate(row)
-                for row in db.scalars(select(BoothSession).order_by(BoothSession.started_at.desc()).limit(30))
+                for row in db.scalars(select(BoothSession).where(BoothSession.is_test.is_(False)).order_by(BoothSession.started_at.desc()).limit(30))
             ],
         }
 

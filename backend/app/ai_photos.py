@@ -12,12 +12,14 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, StrictBool, UUID4
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func, select, text
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db import Base
 from app.ai_providers import IDENTITY_INSTRUCTIONS, available, oriented_dimensions, print_ratio, selected_provider
 from app.i18n import LocalizedError, UiMessage, translate
 from app.photos import OriginalPhoto, require_result, require_session, stored_file
 from app.sessions import Experience
+from app.developer import test_provider_name
 
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
 CONSENT_VERSION = "gemini-photo-v1-2026-11"
@@ -81,6 +83,9 @@ class AIJob(Base):
     image_size: Mapped[str | None] = mapped_column(String(4))
     error_code: Mapped[str | None] = mapped_column(String(24))
     consent_version: Mapped[str | None] = mapped_column(String(64))
+    is_test: Mapped[bool] = mapped_column(server_default="false")
+    test_config: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    prompt_version: Mapped[str] = mapped_column(String(64), server_default="1")
 
 
 class AIUsage(Base):
@@ -96,6 +101,7 @@ class AIUsage(Base):
     outcome: Mapped[str] = mapped_column(String(24))
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
+    is_test: Mapped[bool] = mapped_column(server_default="false")
 
 
 class GenerateRequest(BaseModel):
@@ -119,16 +125,44 @@ def quota_lock(db) -> None:
 
 def session_count(db, session_id: UUID) -> int:
     return db.scalar(select(func.count()).select_from(AIJob).join(OriginalPhoto).where(
-        OriginalPhoto.session_id == session_id, AIJob.provider.in_(PROVIDERS))) or 0
+        OriginalPhoto.session_id == session_id, AIJob.provider.in_(PROVIDERS), AIJob.is_test.is_(False))) or 0
 
 
 def day_count(db, settings, now: datetime) -> int:
     # Reservations bound queued work; attempts independently bound API calls (including retries).
     start = usage_day(settings, now)
     jobs = db.scalar(select(func.count()).select_from(AIJob).where(
-        AIJob.provider.in_(PROVIDERS), AIJob.created_at >= start)) or 0
-    calls = db.scalar(select(func.count()).select_from(AIUsage).where(AIUsage.started_at >= start)) or 0
+        AIJob.provider.in_(PROVIDERS), AIJob.created_at >= start, AIJob.is_test.is_(False))) or 0
+    calls = db.scalar(select(func.count()).select_from(AIUsage).where(AIUsage.started_at >= start, AIUsage.is_test.is_(False))) or 0
     return max(jobs, calls)
+
+
+def live_test_count(db, settings, now, *, reservations=False):
+    calls = db.scalar(select(func.count()).select_from(AIUsage).where(AIUsage.is_test,
+        AIUsage.provider == "gemini", AIUsage.started_at >= usage_day(settings, now))) or 0
+    if reservations:
+        calls += db.scalar(select(func.count()).select_from(AIJob).where(AIJob.is_test,
+            AIJob.test_config["mode"].astext == "live", AIJob.state == JobState.QUEUED,
+            AIJob.created_at >= usage_day(settings, now))) or 0
+    return calls
+
+
+def test_timeout(settings, config):
+    import math
+    if config and config["mode"] == "simulate":
+        delay = math.ceil(config["delay"])
+        return max(5, delay) if config["outcome"] == "timeout" else max(settings.ai_timeout_seconds, delay + 5)
+    return settings.ai_timeout_seconds
+
+
+async def configuration_available(settings, config):
+    if config is None:
+        return await available(settings)
+    if config["mode"] != "live":
+        return True, "mock"
+    if not settings.gemini_api_key.get_secret_value():
+        return False, "noKey"
+    return await available(settings.model_copy(update={"ai_provider": "gemini"}))
 
 
 def job_view(job: AIJob) -> dict:
@@ -143,23 +177,31 @@ async def catalog(asset_id: UUID, request: Request, booth_customer: str | None =
     settings = request.app.state.settings
     with request.app.state.db() as db:
         session = require_session(db, booth_customer)
+        config = session.test_config if session.is_test else None
         require_result(db, session.id, asset_id, "original")
         remaining = max(0, settings.ai_max_generations_per_session - session_count(db, session.id))
         daily_remaining = max(0, settings.ai_max_generations_per_day - day_count(db, settings, datetime.now(UTC)))
+        unlimited = bool(config and config["mode"] != "live")
+        if config:
+            remaining = daily_remaining = max(0, settings.developer_live_daily_cap - live_test_count(db, settings, datetime.now(UTC), reservations=True))
         themes = [{"id": theme.id, "names": {"en": theme.name, "tr": theme.name_tr or theme.name},
                    "thumbnail": f"{router.prefix}/themes/{theme.id}/thumbnail"}
                   for theme in db.scalars(select(AITemplate).where(AITemplate.enabled, AITemplate.thumbnail != "").order_by(AITemplate.id))]
         jobs = [job_view(job) for job in db.scalars(select(AIJob).where(
             AIJob.original_id == asset_id, AIJob.provider.in_(PROVIDERS)).order_by(AIJob.created_at))]
         single = session.experience == Experience.SINGLE
-    enabled, reason = await available(settings)
+    enabled, reason = await configuration_available(settings, config)
     if not single:
         enabled, reason = False, "singleOnly"
-    if not remaining or not daily_remaining:
-        enabled, reason = False, "limit"
-    return {"enabled": enabled, "reason": reason, "provider": selected_provider(settings), "themes": themes,
+    if not unlimited and (not remaining or not daily_remaining):
+        enabled, reason = False, "testLimit" if config else "limit"
+    return {"enabled": enabled, "reason": reason, "provider": test_provider_name(config) if config else selected_provider(settings), "themes": themes,
             "remaining": remaining, "daily_remaining": daily_remaining, "jobs": jobs,
-            "consent_version": CONSENT_VERSION, "timeout_seconds": settings.ai_timeout_seconds}
+            "consent_version": CONSENT_VERSION, "timeout_seconds": test_timeout(settings, config),
+            "test_unlimited": unlimited, "test_mode": config["mode"] if config else None,
+            "test_notice": "developer.replayFallback" if config and config["mode"] == "replay" and config["allow_live"]
+                else "developer.replayNotice" if config and config["mode"] == "replay"
+                else "developer.simulateNotice" if config and config["mode"] == "simulate" else None}
 
 
 @router.get("/themes/{theme_id}/thumbnail")
@@ -178,6 +220,13 @@ def thumbnail(theme_id: str, request: Request):
 
 def require_ai_configured(request: Request):
     settings = request.app.state.settings
+    token = request.cookies.get("booth_customer")
+    if token:
+        from app.sessions import active_session
+        with request.app.state.db() as db:
+            session = active_session(db, token, datetime.now(UTC))
+            if session and session.is_test:
+                return
     if selected_provider(settings) == "mock" and not settings.ai_mock_preview:
         # Preserve the retired endpoint's 404 while AI is disabled, including malformed legacy requests.
         raise LocalizedError(404, "ai.noKey")
@@ -187,11 +236,15 @@ def require_ai_configured(request: Request):
 async def generate(body: GenerateRequest, request: Request, response: Response,
                    booth_customer: str | None = Cookie(default=None)):
     settings = request.app.state.settings
+    with request.app.state.db() as db:
+        owner = require_session(db, booth_customer)
+        config = owner.test_config if owner.is_test else None
+    provider_name = test_provider_name(config) if config else selected_provider(settings)
     if (not body.consent or body.consent_version != CONSENT_VERSION
-            or body.consent_provider != selected_provider(settings)):
+            or body.consent_provider != provider_name):
         raise LocalizedError(422, "ai.status.consent")
     # Do not probe the network with an open database transaction.
-    enabled, reason = await available(settings)
+    enabled, reason = await configuration_available(settings, config)
     with request.app.state.db.begin() as db:
         session = require_session(db, booth_customer, lock=True)
         require_result(db, session.id, body.asset_id, "original")
@@ -210,9 +263,11 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
             raise LocalizedError(404, "ai.status.theme")
         quota_lock(db)
         now = datetime.now(UTC)
-        if (session_count(db, session.id) >= settings.ai_max_generations_per_session
+        if not session.is_test and (session_count(db, session.id) >= settings.ai_max_generations_per_session
                 or day_count(db, settings, now) >= settings.ai_max_generations_per_day):
             raise LocalizedError(429, "ai.limit")
+        if config and config["mode"] == "live" and live_test_count(db, settings, now, reservations=True) >= settings.developer_live_daily_cap:
+            raise LocalizedError(429, "developer.liveLimit")
         pending = db.scalar(select(AIJob.id).join(OriginalPhoto).where(
             OriginalPhoto.session_id == session.id, AIJob.provider.in_(PROVIDERS),
             AIJob.state.in_((JobState.QUEUED, JobState.PROCESSING))))
@@ -223,14 +278,15 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
             width, height = oriented_dimensions(original_path)
         except (OSError, ValueError):
             raise LocalizedError(503, "ai.status.failed") from None
-        provider = selected_provider(settings)
+        provider = provider_name
         job = AIJob(id=uuid4(), original_id=body.asset_id, template_id=theme.id,
                     prompt=IDENTITY_INSTRUCTIONS + theme.prompt, provider=provider,
                     sends_photo=provider == "gemini", consented_at=now, consent_version=CONSENT_VERSION,
                     request_id=body.request_id, created_at=now, updated_at=now,
-                    deadline_at=now + timedelta(seconds=settings.ai_timeout_seconds),
+                    deadline_at=now + timedelta(seconds=test_timeout(settings, config)),
                     model=settings.ai_model, aspect_ratio=print_ratio(width, height, body.output_format),
-                    image_size="2K", state=JobState.QUEUED, detail=translate("ai.status.queued"))
+                    image_size="2K", state=JobState.QUEUED, detail=translate("ai.status.queued"),
+                    is_test=session.is_test, test_config=config, prompt_version=settings.ai_prompt_version)
         db.add(job)
         view = job_view(job)
     request.app.state.ai_wake.set()
