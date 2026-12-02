@@ -32,6 +32,8 @@ class OriginalPhoto(Base):
         UniqueConstraint("session_id", "request_id", name="original_photo_capture_request"),
         UniqueConstraint("session_id", "capture_slot", name="original_photo_capture_slot"),
         CheckConstraint("capture_slot BETWEEN 1 AND 6", name="original_photo_slot_range"),
+        CheckConstraint("storage_id IS NULL OR (source = 'previous' AND storage_id <> id)",
+                        name="original_photo_storage_reference"),
         Index("ix_original_photos_session_captured", "session_id", "captured_at"),
     )
 
@@ -44,6 +46,7 @@ class OriginalPhoto(Base):
     width: Mapped[int]
     height: Mapped[int]
     source: Mapped[str] = mapped_column(String(16), server_default="camera")
+    storage_id: Mapped[UUID | None] = mapped_column(ForeignKey("original_photos.id"))
 
 
 class Filmstrip(Base):
@@ -174,7 +177,7 @@ def compose_filmstrip(request: Request, body: ComposeRequest | None = None,
             originals = strip_originals(db, session.id, plan.count)
             if len(originals) != plan.count:
                 raise LocalizedError(409, "messages.takeAll", count=plan.count)
-            paths = [asset_path(root, "originals", photo.id) for photo in originals]
+            paths = [stored_asset_path(root, "originals", photo.id, db=db) for photo in originals]
             fallback = None
             if isinstance(plan, TimeSculpturePlan):
                 sculpture = render_time_sculpture(paths, locale)
@@ -260,9 +263,21 @@ def store_capture(request, token, request_id, jpeg, source):
         return existing or persist_capture(db, request.app.state.settings.data_root, session, request_id, jpeg, source=source)
 
 
-def stored_file(request: Request, area: str, asset_id: UUID) -> Path:
+def stored_asset_path(root: Path, area: str, asset_id: UUID, *, db=None) -> Path:
+    """Resolve session-owned photo IDs to their immutable original file."""
+    if area == "originals":
+        if db is None:
+            raise ValueError("A database session is required to resolve an original photo")
+        photo = db.get(OriginalPhoto, asset_id)
+        if photo is None:
+            raise FileNotFoundError("Original photo record not found")
+        asset_id = photo.storage_id or photo.id
+    return asset_path(root, area, asset_id)
+
+
+def stored_file(request: Request, area: str, asset_id: UUID, *, db=None) -> Path:
     try:
-        path = asset_path(request.app.state.settings.data_root, area, asset_id)
+        path = stored_asset_path(request.app.state.settings.data_root, area, asset_id, db=db)
         if not path.is_file():
             raise HTTPException(404, "Photo file not found.")
     except (OSError, ValueError):
@@ -284,9 +299,9 @@ def owned_photo(request: Request, token: str | None, photo_id: UUID) -> Path:
         photo = db.scalar(select(OriginalPhoto.id).where(
             OriginalPhoto.id == photo_id, OriginalPhoto.session_id == session.id,
         ))
-    if photo is None:
-        raise HTTPException(404, "Photo not found.")
-    return stored_file(request, "originals", photo_id)
+        if photo is None:
+            raise HTTPException(404, "Photo not found.")
+        return stored_file(request, "originals", photo_id, db=db)
 
 
 def owned_filmstrip(request: Request, token: str | None, strip_id: UUID) -> tuple[Path, str]:

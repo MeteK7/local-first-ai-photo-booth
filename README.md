@@ -84,9 +84,20 @@ The default limit is **3 total generation requests per session** (first result p
 
 We request **2K**, the smallest supported tier that exceeds the booth's **1800 × 1200** or **1200 × 1800** print dimensions at 300 dpi. The API receives the matching **3:2** or **2:3** ratio (EXIF-aware orientation by default, or the customer's explicit choice). The returned image is center-cropped proportionally to exact print pixels, never stretched; undersized responses are rejected. A metadata-free upload copy has a maximum **2048-pixel long edge**, JPEG quality 90, to retain face detail while reducing Nikon input size. Existing frames could sensibly overlay an AI result with a matching orientation, but some would obscure faces or duplicate an AI background; they are **not applied to AI results**.
 
-Themes are database configuration with English/Turkish names, a prompt, a local SVG thumbnail and an enabled flag. Five themes are seeded: superhero, scientist, astronaut, red-carpet look and Giant in a tiny world. Update them with `python -m app.manage set-ai-template ID --name 'English name' --name-tr 'Türkçe ad' --prompt-file prompt.txt --thumbnail scientist.svg --enabled` from `backend`, or use `--disabled`. New theme IDs need all four fields. Every provider request adds identity-preserving instructions and prohibits imitation of other real or famous people. View counts with `python -m app.manage ai-usage --days 1`.
+Themes are database configuration with English/Turkish names, a prompt, a local SVG thumbnail and an enabled flag. Six themes are seeded: superhero, scientist, astronaut, red-carpet look, Giant in a tiny world and Time Machine. Update them with `python -m app.manage set-ai-template ID --name 'English name' --name-tr 'Türkçe ad' --prompt-file prompt.txt --thumbnail scientist.svg --enabled` from `backend`, or use `--disabled`. New theme IDs need all four fields. Every provider request adds identity-preserving instructions and prohibits imitation of other real or famous people. View counts with `python -m app.manage ai-usage --days 1`.
 
 The consent notice discloses processing outside Türkiye and [Google's 55-day abuse-monitoring retention](https://aistudio.google.com/docs/usage-policies). Requests are stateless and contain no conversation history or stored Interactions; this does not remove Google's abuse-monitoring retention. Use a paid project: [Google's terms](https://aistudio.google.com/docs/terms) say unpaid services must not receive personal information. Local originals and results follow the existing operator-managed retention: finishing a session does not delete files. See `docs/testing/ai-photography.md` for setup and verification.
+
+**Time Machine** appears beside the other AI themes after migration `20261201_14`. Select it to reveal a year slider from **1920 to the current year**, with one-year steps and decade shortcuts. The default is **1970**. Clothing, surroundings, lighting and photographic texture are directed by the selected year while preserving the person's face and age. Selecting or adjusting a year does not submit a generation; choose **Create my AI photo** to begin. Saved results and the waiting screen include the chosen year, and the year is restored after reloading. English and Turkish are supported.
+
+Apply the migration with the booth stopped, then restart with the rebuilt frontend:
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic -c .\backend\alembic.ini upgrade head
+npm --prefix .\frontend run build
+```
+
+The API accepts an integer `year` only for `theme_id: "time-machine"`; it is required for that theme. Each job saves the year and the complete photographic instructions, so provider retries and developer replay retain the same era.
 
 ## Developer test mode
 
@@ -98,7 +109,9 @@ Apply the new migration once, with the booth stopped:
 
 Revision `20261201_13` adds test flags and configuration snapshots to existing session, AI-job, usage and print records, plus photo-source, prompt-version and print-startup identifiers. It creates no new tables and leaves existing photos intact. Only the isolated test database is migrated by automated tests; update your booth database using the command above.
 
-Start the booth normally, sign in to **Administration**, and enable **temporary developer mode**. The existing administrator password protects these controls; if you have no account, use the `create-admin operator` command in setup above. Finish or cancel any active session first. Start **Single Photo** to see **Previous capture**, **Sample photo** and **Imported** next to the camera. No camera is required. These choices save an original through the normal capture storage, then open the real Classic/AI customer screens. The TEST MODE badge shows the selected source, including inside the waiting/reveal screen.
+Start the booth normally, sign in to **Administration**, and enable **temporary developer mode**. The existing administrator password protects these controls; if you have no account, use the `create-admin operator` command in setup above. Finish or cancel any active session first. Start **Single Photo** to see **Previous capture**, **Sample photo** and **Imported** next to the camera. No camera is required. Sample and imported photos use normal capture storage. Previous capture creates a separate test-session record that reads the existing original JPEG, without copying it. These choices then open the real Classic/AI customer screens. The TEST MODE badge shows the selected source, including inside the waiting/reveal screen.
+
+Migration `20261202_15` adds the shared original-file reference. Apply it with the booth stopped before restarting the updated server. Existing photo records and files stay intact, including copies created before this fix. Reusing a photo no longer adds another JPEG or another entry to the previous-capture dropdown. Previews, Classic/AI processing, replay, downloads, QR and printing resolve the shared file while keeping ownership and jobs attached to the test session.
 
 Configure the following in your local `.env`, then restart and re-enable the Administration toggle:
 

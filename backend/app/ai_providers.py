@@ -19,7 +19,7 @@ ENDPOINT = "https://generativelanguage.googleapis.com/v1/models/{model}:generate
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 PRINT_SIZES = {"3:2": (1800, 1200), "2:3": (1200, 1800)}
 IDENTITY_INSTRUCTIONS = (
-    "Edit only the person in the supplied photograph. Keep the person's face, identity, skin tone, "
+    "Edit the supplied photograph according to the requested theme. Keep the person's face, identity, skin tone, "
     "age and expression recognisable. Preserve facial features and natural skin texture. "
     "Never imitate any other real or famous person's likeness. Use an original fictional design, "
     "without celebrity references, logos or copyrighted characters. Keep the face unobstructed "

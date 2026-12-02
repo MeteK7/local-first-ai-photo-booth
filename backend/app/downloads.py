@@ -92,7 +92,7 @@ def create_phone_link(body: LinkRequest, request: Request, booth_customer: str |
     with request.app.state.db.begin() as db:
         session = require_session(db, booth_customer, lock=True)
         asset = require_owned_result(db, session.id, body.asset_id, body.kind)
-        stored_file(request, RESULT_AREAS[body.kind], asset)
+        stored_file(request, RESULT_AREAS[body.kind], asset, db=db)
         base = request.app.state.download_base
         if base is None:
             raise HTTPException(503, "Phone downloads are unavailable on this booth.")
@@ -168,7 +168,7 @@ def create_delivery_app(settings: Settings, sessions) -> FastAPI:
             owner = db.get(BoothSession, owner_id) if owner_id is not None else None
             if owner is None or owner.state == State.CANCELED:
                 raise HTTPException(404, unavailable_link)
-            path = stored_file(request, RESULT_AREAS[kind], asset_id)
+            path = stored_file(request, RESULT_AREAS[kind], asset_id, db=db)
             filename = strip.filename(owner) if strip is not None else FILENAMES[kind]
         return FileResponse(path, media_type="image/jpeg", filename=filename, headers=DELIVERY_HEADERS)
 

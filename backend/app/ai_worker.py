@@ -13,8 +13,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.ai_photos import AIJob, AIUsage, CONSENT_VERSION, JobState, PROVIDERS, live_test_count, quota_lock, usage_day
 from app.ai_providers import AIFailure, make_provider, print_image, upload_copy
 from app.i18n import translate
-from app.media import asset_path, jpeg_dimensions, save_jpeg
-from app.photos import OriginalPhoto
+from app.media import jpeg_dimensions, save_jpeg
+from app.photos import OriginalPhoto, stored_asset_path
 from app.sessions import BoothSession, State
 
 log = logging.getLogger("uvicorn.error")
@@ -83,7 +83,8 @@ def finish_attempt(sessions, usage_id, outcome, result=None):
 async def process(settings, sessions, job):
     code, jpeg, diagnostic, http_status = None, None, None, None
     try:
-        path = asset_path(settings.data_root, "originals", job.original_id)
+        with sessions() as db:
+            path = stored_asset_path(settings.data_root, "originals", job.original_id, db=db)
         if path.stat().st_size > 32 * 1024 * 1024:
             raise AIFailure()
         photo = await asyncio.to_thread(upload_copy, path.read_bytes(), settings.ai_input_max_edge)

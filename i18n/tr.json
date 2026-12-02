@@ -167,7 +167,7 @@
   "ai.status.consent": "Oluşturmadan önce güncel yapay zekâ bilgilendirmesini okuyup rıza verin.",
   "ai.status.theme": "Bu tema kullanılamıyor. Başka bir tema seçin.",
   "ai.status.pending": "Bu oturum için bir yapay zekâ fotoğrafı zaten oluşturuluyor. Tamamlanmasını bekleyin.",
-  "ai.status.requestConflict": "Bu istek başka bir fotoğrafa ait. Lütfen yeniden deneyin.",
+  "ai.status.requestConflict": "Bu istek başka bir fotoğrafa veya seçime ait. Lütfen yeniden deneyin.",
   "common.brand": "Yerel Fotoğraf Kabini",
   "common.brandHeading": "YEREL FOTOĞRAF KABİNİ",
   "common.language": "Dil",

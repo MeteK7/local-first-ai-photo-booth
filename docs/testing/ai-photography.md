@@ -4,7 +4,7 @@ AI adds a single-photo path beside Classic. Capture, static frame rendering, loc
 
 ## Configuration
 
-1. Apply `20261129_12` with Alembic before running the new server. Only the isolated test database is migrated during automated verification.
+1. Apply Alembic through `20261202_15` before running the updated server. Only the isolated test database is migrated during automated verification.
 2. For a local mock demonstration, set `PHOTOBOOTH_AI_PROVIDER=mock` and `PHOTOBOOTH_AI_MOCK_PREVIEW=1`; no key or internet is needed. The sample is explicitly labelled and is not an edit of the customer.
 3. For live operation, use `PHOTOBOOTH_AI_PROVIDER=auto`, configure `PHOTOBOOTH_GEMINI_API_KEY` locally and restart. Use a billing-enabled project; never submit customer photos to unpaid services. No real API requests are made by tests.
 
@@ -16,7 +16,7 @@ The current default, `gemini-nano-banana-2.1`, supports 1K, 2K and 4K and the re
 - Choose AI. The selected original is displayed with the notice. The theme chooser and generation remain unavailable until the checkbox is selected and consent is continued.
 - After capture, verify the full photographic Choice screen, prominent AI action and cream Classic card. Choosing Classic must reveal its existing layout; returning to the choice and opening Classic again must preserve the studio's selections. Check no-key, internet-offline, session-limit and daily-limit explanations without losing the photographic AI card or Classic access.
 - Consent must show only the selected original and preserve the existing notice word for word. Switch language with the checkbox checked, return to Classic, and retry a failed preview without sending any generation request. With existing jobs, the caption must say that no new upload happens at this step, rather than claiming the photo was never sent.
-- Review all five themes in English and Turkish. Changing language changes names and notices without making a generation request. Disable a theme through the CLI and confirm it disappears.
+- Review all six themes in English and Turkish. Changing language changes names and notices without making a generation request. Disable a theme through the CLI and confirm it disappears.
 - The Lookbook replaces the initial theme picker with photographic cards, the selected original, remaining creations and orientation-aware print options. Check English and Turkish at 1920 × 1080, 1080 × 1920 and 1366 × 768, plus a narrow-screen fallback. Opening the original, selecting a theme or changing the format must not upload or generate. Missing example photos must fall back to configured thumbnails; custom themes must remain selectable. Results must not contain the old theme buttons, theme heading, print-format selector or duplicate gallery action. Create another AI photo opens the Lookbook without submitting a request or spending an attempt; choose a theme and format there, then use Create my AI photo to generate. The results screen separates Create another AI photo from Change experience in the header and uses numbered saved-photo thumbnails with a clear selection marker. Lookbook uses Back to experiences for changing paths; Results uses Change experience, without duplicate Classic shortcuts. The original preview remains available in Lookbook and Classic remains available through the experience choice. Switching saved versions updates the displayed photo and its download, QR and print asset IDs together. Missing gallery thumbnails retain their number, theme name and selection action. View saved AI photos must preserve the selected result and delivery asset ID. Classic Studio and the New Year collection retain their existing layout and behaviour.
 - Generate in both print orientations, including a Nikon image with rotated EXIF. Check the waiting state, exact result dimensions, 300 dpi, and recognisable identity with a consenting live test subject when the operator is ready to use the paid API.
 - During generation return to Classic and confirm the original, frames and treatments remain usable. Return to AI to view completed results. Regenerate twice under the default limit; the fourth generation is blocked across every photo in the session. Saved AI results remain deliverable after reaching the cap.
@@ -47,6 +47,26 @@ npm --prefix .\frontend run e2e
 ```
 
 Stop the test server with Ctrl+C when finished. The AI browser test otherwise skips by default, and physical Nikon tests remain opt-in.
+
+## Time Machine
+
+Migration `20261201_14` adds the enabled `time-machine` theme and a nullable year on saved jobs. Apply it with the booth stopped before starting the updated app. Existing effects keep a null year.
+
+After consenting, choose **Time Machine** beside Astronaut and the other themes. The year interface appears only for Time Machine. Drag the slider, use its arrow keys or Home/End, or choose a decade shortcut. Verify the exact year appears above the slider and in the selected-theme summary. The range is 1920 through the current year, in one-year steps, starting at 1970. Switching themes and languages preserves the selection; changing a year does not start generation or use an attempt.
+
+Choose **Create my AI photo**. Verify the waiting screen and saved gallery label include the year. Reload the session and revisit AI photography: the saved result keeps its year. Generate a second Time Machine result with a different year and confirm the two saved photos retain distinct labels. Classic, download, QR and print retain their existing behavior. Mock continues to return a labelled sample rather than a real era transformation.
+
+The request requires an integer `year` for `theme_id: "time-machine"`, rejects years outside the range and rejects a year attached to another theme. Jobs store the selected year and a prompt with period-specific styling, photographic technique and identity-preservation instructions. Reusing a request ID with another year is rejected; retries of an unchanged request remain idempotent. Developer replay hashes already include the complete prompt, so different years produce different replay keys.
+
+`tests/test_time_machine.py`, `tests/test_ai_jobs.py` and the Angular component tests cover these contracts. Run `npm --prefix .\frontend run e2e -- e2e/time-machine.spec.ts` against the guarded mock server above for mouse dragging, exact keyboard selection, desktop/mobile English/Turkish layouts, real queue completion and reload checks.
+
+Time Machine directs the entire scene to the selected year, including the background's architecture, interiors, furniture, vehicles, technology and other visible objects. The shared identity instructions preserve the person's features without restricting edits to the person. Check that a new live generation adapts modern backgrounds, matches lighting and perspective, and keeps the face recognisable. Prompt changes apply to newly created jobs; saved results and existing jobs retain their original prompt snapshots. Automated checks verify prompt assembly and the Gemini request using fake transport; visual authenticity requires a live result.
+
+## Previous-capture storage
+
+Migration `20261202_15` adds an optional original-file reference. In developer mode, **Use previous capture** creates a test-session photo record and reuses the selected original JPEG. Check that repeated selections leave `data/originals` unchanged and that reused records do not appear as additional dropdown entries. Sample/imported photos and actual camera captures still save their own originals. Existing duplicate files are preserved.
+
+Finish the source session, start another test session, and reuse its capture. Verify preview, direct download, Classic/AI processing, replay saving, phone QR and file printing use the original JPEG while keeping the new session's ownership and job IDs. A QR issued for the reused photo must become invalid if its test session is canceled, even when the source session is complete. Expiry of the dropdown's eligibility window must not break an already selected photo. Missing source files produce the normal missing-photo response. Keep referenced originals when manually managing storage.
 
 ## Retention and usage
 

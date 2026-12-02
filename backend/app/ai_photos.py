@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, StrictBool, UUID4
+from pydantic import BaseModel, Field, StrictBool, StrictInt, UUID4, model_validator
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func, select, text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import JSONB
@@ -20,6 +20,7 @@ from app.i18n import LocalizedError, UiMessage, translate
 from app.photos import OriginalPhoto, require_result, require_session, stored_file
 from app.sessions import Experience
 from app.developer import test_provider_name
+from app.time_machine import MIN_YEAR, year_prompt, year_selection
 
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
 CONSENT_VERSION = "gemini-photo-v1-2026-11"
@@ -60,6 +61,8 @@ class AIJob(Base):
             name="ai_job_result",
         ),
         Index("ix_ai_jobs_provider_state_updated_at", "provider", "state", "updated_at"),
+        CheckConstraint("year IS NULL OR (template_id = 'time-machine' AND year >= 1920)",
+                        name="ai_job_year"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -86,6 +89,7 @@ class AIJob(Base):
     is_test: Mapped[bool] = mapped_column(server_default="false")
     test_config: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     prompt_version: Mapped[str] = mapped_column(String(64), server_default="1")
+    year: Mapped[int | None]
 
 
 class AIUsage(Base):
@@ -112,6 +116,16 @@ class GenerateRequest(BaseModel):
     consent_version: str = ""
     consent_provider: Literal["mock", "gemini"]
     output_format: Literal["auto", "3:2", "2:3"] = "auto"
+    year: StrictInt | None = Field(default=None, ge=MIN_YEAR)
+
+    @model_validator(mode="after")
+    def valid_year(self):
+        if self.theme_id == "time-machine":
+            if self.year is None or self.year > year_selection()["max"]:
+                raise ValueError("Time Machine requires a year between 1920 and the current year.")
+        elif self.year is not None:
+            raise ValueError("Year selection is only available for Time Machine.")
+        return self
 
 
 def usage_day(settings, now: datetime) -> datetime:
@@ -169,7 +183,7 @@ def job_view(job: AIJob) -> dict:
     code = job.error_code or job.state
     return {"id": job.id, "kind": "effect", "state": job.state, "theme_id": job.template_id,
             "messages": [UiMessage(key=f"ai.status.{code}")], "deadline_at": job.deadline_at,
-            "aspect_ratio": job.aspect_ratio, "provider": job.provider}
+            "aspect_ratio": job.aspect_ratio, "provider": job.provider, "year": job.year}
 
 
 @router.get("")
@@ -185,7 +199,8 @@ async def catalog(asset_id: UUID, request: Request, booth_customer: str | None =
         if config:
             remaining = daily_remaining = max(0, settings.developer_live_daily_cap - live_test_count(db, settings, datetime.now(UTC), reservations=True))
         themes = [{"id": theme.id, "names": {"en": theme.name, "tr": theme.name_tr or theme.name},
-                   "thumbnail": f"{router.prefix}/themes/{theme.id}/thumbnail"}
+                   "thumbnail": f"{router.prefix}/themes/{theme.id}/thumbnail",
+                   **({"year_selection": year_selection()} if theme.id == "time-machine" else {})}
                   for theme in db.scalars(select(AITemplate).where(AITemplate.enabled, AITemplate.thumbnail != "").order_by(AITemplate.id))]
         jobs = [job_view(job) for job in db.scalars(select(AIJob).where(
             AIJob.original_id == asset_id, AIJob.provider.in_(PROVIDERS)).order_by(AIJob.created_at))]
@@ -252,7 +267,8 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
             raise LocalizedError(409, "ai.singleOnly")
         previous = db.scalar(select(AIJob).where(AIJob.request_id == body.request_id))
         if previous:
-            if previous.original_id != body.asset_id:
+            if (previous.original_id != body.asset_id or previous.template_id != body.theme_id
+                    or previous.year != body.year):
                 raise LocalizedError(409, "ai.status.requestConflict")
             response.status_code = 200
             return job_view(previous)
@@ -273,14 +289,15 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
             AIJob.state.in_((JobState.QUEUED, JobState.PROCESSING))))
         if pending:
             raise LocalizedError(409, "ai.status.pending")
-        original_path = stored_file(request, "originals", body.asset_id)
+        original_path = stored_file(request, "originals", body.asset_id, db=db)
         try:
             width, height = oriented_dimensions(original_path)
         except (OSError, ValueError):
             raise LocalizedError(503, "ai.status.failed") from None
         provider = provider_name
         job = AIJob(id=uuid4(), original_id=body.asset_id, template_id=theme.id,
-                    prompt=IDENTITY_INSTRUCTIONS + theme.prompt, provider=provider,
+                    prompt=IDENTITY_INSTRUCTIONS + theme.prompt + (year_prompt(body.year) if body.year is not None else ""),
+                    year=body.year, provider=provider,
                     sends_photo=provider == "gemini", consented_at=now, consent_version=CONSENT_VERSION,
                     request_id=body.request_id, created_at=now, updated_at=now,
                     deadline_at=now + timedelta(seconds=test_timeout(settings, config)),

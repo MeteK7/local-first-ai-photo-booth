@@ -2,8 +2,10 @@ import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from ipaddress import IPv4Interface
 from secrets import token_urlsafe
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,11 +13,12 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import func, select
 
-from app import ai_photos, ai_providers, ai_worker, main, printing
+from app import ai_photos, ai_providers, ai_worker, creative, main, printing
 from app.admin import AdminUser
 from app.ai_photos import AIJob, AITemplate, AIUsage, CONSENT_VERSION, day_count, live_test_count
 from app.ai_providers import GeneratedImage, IDENTITY_INSTRUCTIONS, upload_copy
 from app.developer_providers import ReplayStore
+from app.downloads import create_delivery_app
 from app.media import asset_path, save_jpeg
 from app.photos import OriginalPhoto
 from app.security import hash_password
@@ -121,10 +124,21 @@ def test_import_previous_capture_idempotency_and_retention(developer_booth):
     app, client = developer_booth; enable(app, client)
     original = sample(client)
     before = asset_path(app.state.settings.data_root, 'originals', UUID(original['id'])).read_bytes()
+    originals = set((app.state.settings.data_root / 'originals').iterdir())
     request = {"request_id": str(uuid4()), "source": "previous", "photo_id": original['id']}
     first = client.post(SOURCES, json=request, headers=HEADERS).json()
     assert first['source'] == 'previous' and first['id'] != original['id']
     assert client.post(SOURCES, json=request, headers=HEADERS).json()['id'] == first['id']
+    second = client.post(SOURCES, json={**request, 'request_id': str(uuid4())}, headers=HEADERS).json()
+    assert second['id'] != first['id']
+    assert set((app.state.settings.data_root / 'originals').iterdir()) == originals
+    assert client.get(f"{PHOTOS}/{first['id']}/download").content == before
+    assert client.get(f"{PHOTOS}/{second['id']}/preview").content == before
+    with app.state.db() as db:
+        for photo in (first, second):
+            assert db.get(OriginalPhoto, UUID(photo['id'])).storage_id == UUID(original['id'])
+    previous = {photo['id'] for photo in client.get(SOURCES).json()['previous']}
+    assert original['id'] in previous and not {first['id'], second['id']} & previous
     imported = client.post('/api/sessions/current/developer/import', params={"request_id": str(uuid4())},
         content=before, headers={**HEADERS, 'Content-Type': 'image/jpeg'})
     assert imported.status_code == 201 and imported.json()['source'] == 'imported'
@@ -136,6 +150,83 @@ def test_import_previous_capture_idempotency_and_retention(developer_booth):
     request['request_id'] = str(uuid4())
     assert client.post(SOURCES, json=request, headers=HEADERS).status_code == 404
     assert asset_path(app.state.settings.data_root, 'originals', UUID(original['id'])).read_bytes() == before
+    assert client.get(f"{PHOTOS}/{first['id']}/preview").content == before
+    assert not {first['id'], second['id']} & {photo['id'] for photo in client.get(SOURCES).json()['previous']}
+
+
+def test_previous_capture_shares_storage_across_sessions_and_all_delivery_paths(developer_booth, monkeypatch):
+    app, client = developer_booth; enable(app, client)
+    original = sample(client)
+    original_id = UUID(original['id'])
+    source_path = asset_path(app.state.settings.data_root, 'originals', original_id)
+    source = source_path.read_bytes()
+    with app.state.db() as db:
+        saved = db.get(OriginalPhoto, original_id)
+        source_metadata = (saved.session_id, saved.captured_at, saved.request_id, saved.source)
+    assert client.post('/api/sessions/current/finish', json={'state': 'completed'}, headers=HEADERS).status_code == 200
+    new_session = client.post('/api/sessions', headers=HEADERS).json()
+    assert new_session['is_test']
+    response = client.post(SOURCES, json={'request_id': str(uuid4()), 'source': 'previous',
+                                         'photo_id': original['id']}, headers=HEADERS)
+    assert response.status_code == 201, response.text
+    photo = response.json()
+    with app.state.db() as db:
+        reused = db.get(OriginalPhoto, UUID(photo['id']))
+        assert reused.session_id == UUID(new_session['id']) and reused.storage_id == original_id
+        saved = db.get(OriginalPhoto, original_id)
+        assert (saved.session_id, saved.captured_at, saved.request_id, saved.source) == source_metadata
+    assert list((app.state.settings.data_root / 'originals').iterdir()) == [source_path]
+    assert client.get(f"{PHOTOS}/{original['id']}/preview").status_code == 404
+    assert client.get(f"{PHOTOS}/{photo['id']}/preview").content == source
+    assert client.get(f"{PHOTOS}/{photo['id']}/download").content == source
+    assert client.get(PHOTOS + '/latest').json()['id'] == photo['id']
+
+    # Classic and AI jobs must keep the test-session ID while reading the shared JPEG.
+    rendered = client.post(PHOTOS + '/creative', json={'asset_id': photo['id'], 'treatment': 'classic-filter'}, headers=HEADERS)
+    assert rendered.status_code == 202, rendered.text
+    assert creative.run_render(app.state.settings, app.state.db)
+    assert client.get(PHOTOS + '/creative/' + rendered.json()['id'] + '/download').status_code == 200
+    uploads = []
+    upload = ai_worker.upload_copy
+    def record_upload(content, *args):
+        uploads.append(content)
+        return upload(content, *args)
+    monkeypatch.setattr(ai_worker, 'upload_copy', record_upload)
+    assert queue(client, photo).status_code == 202
+    job_id = drain(app)
+    assert client.get(f'{PHOTOS}/ai/jobs/{job_id}').json()['state'] == 'completed'
+    assert uploads == [source]
+
+    printed = client.post(PHOTOS + '/print-jobs', json={'asset_id': photo['id'], 'kind': 'original'}, headers=HEADERS)
+    assert printed.status_code == 202, printed.text
+    printing.process_print_queue(app.state.settings, app.state.db, app.state.developer)
+    assert asset_path(app.state.settings.data_root, 'test-prints', UUID(printed.json()['id'])).read_bytes() == source
+
+    interface = IPv4Interface('192.168.42.7/24')
+    app.state.download_base = f'http://{interface.ip}:8001'
+    linked = client.post(PHOTOS + '/phone-links', json={'asset_id': photo['id'], 'kind': 'original'}, headers=HEADERS)
+    assert linked.status_code == 201, linked.text
+    delivery = create_delivery_app(app.state.settings.model_copy(update={'download_bind': interface}), app.state.db)
+    with TestClient(delivery, base_url=app.state.download_base, client=('192.168.42.50', 55000)) as phone:
+        link_path = urlsplit(linked.json()['url']).path
+        assert phone.get(link_path).content == source
+        assert client.post('/api/sessions/current/finish', json={'state': 'canceled'}, headers=HEADERS).status_code == 200
+        assert phone.get(link_path).status_code == 404
+    assert source_path.read_bytes() == source
+    assert list((app.state.settings.data_root / 'originals').iterdir()) == [source_path]
+
+
+def test_previous_capture_missing_source_is_not_copied_or_replaced(developer_booth):
+    app, client = developer_booth; enable(app, client)
+    original = sample(client)
+    photo = client.post(SOURCES, json={'request_id': str(uuid4()), 'source': 'previous',
+                                     'photo_id': original['id']}, headers=HEADERS).json()
+    asset_path(app.state.settings.data_root, 'originals', UUID(original['id'])).unlink()
+    assert client.get(f"{PHOTOS}/{photo['id']}/preview").status_code == 404
+    assert client.get(SOURCES).json()['previous'] == []
+    request = {'request_id': str(uuid4()), 'source': 'previous', 'photo_id': original['id']}
+    assert client.post(SOURCES, json=request, headers=HEADERS).status_code == 404
+    assert list((app.state.settings.data_root / 'originals').iterdir()) == []
 
 
 def test_camera_source_keeps_the_normal_capture_pipeline(developer_booth, monkeypatch):
@@ -213,7 +304,12 @@ def test_printing_defaults_to_file_without_a_camera_or_printer(developer_booth):
 
 def test_replay_explicit_save_hit_miss_matching_and_clear(developer_booth):
     app, client = developer_booth; enable(app, client, mode='replay')
-    photo = sample(client); now = datetime.now(UTC)
+    original = sample(client)
+    source = asset_path(app.state.settings.data_root, 'originals', UUID(original['id'])).read_bytes()
+    photo = client.post(SOURCES, json={'request_id': str(uuid4()), 'source': 'previous',
+                                     'photo_id': original['id']}, headers=HEADERS).json()
+    assert not asset_path(app.state.settings.data_root, 'originals', UUID(photo['id'])).exists()
+    now = datetime.now(UTC)
     with app.state.db.begin() as db:
         theme = db.get(AITemplate, 'scientist')
         real = AIJob(id=uuid4(), original_id=UUID(photo['id']), template_id=theme.id, prompt=IDENTITY_INSTRUCTIONS + theme.prompt,
@@ -234,7 +330,6 @@ def test_replay_explicit_save_hit_miss_matching_and_clear(developer_booth):
     assert queue(client, photo, theme='astronaut').status_code == 202
     miss = drain(app)
     assert client.get(f'{PHOTOS}/ai/jobs/{miss}').json()['messages'][0]['key'] == 'ai.status.replayMiss'
-    source = asset_path(app.state.settings.data_root, 'originals', UUID(photo['id'])).read_bytes()
     args = [upload_copy(source), 'scientist', real.model, real.prompt, '1', '2:3', '2K']
     key, _ = store.identity(*args)
     assert store.read(key) is not None
@@ -245,7 +340,7 @@ def test_replay_explicit_save_hit_miss_matching_and_clear(developer_booth):
     client.post('/api/sessions/current/finish', json={'state': 'completed'}, headers=HEADERS)
     assert client.delete(ADMIN + '/replay', headers=HEADERS).json()['removed'] == 1
     assert store.entries() == []
-    assert asset_path(app.state.settings.data_root, 'originals', UUID(photo['id'])).read_bytes() == source
+    assert asset_path(app.state.settings.data_root, 'originals', UUID(original['id'])).read_bytes() == source
     assert asset_path(app.state.settings.data_root, 'ai-generated', real.id).is_file()
 
 

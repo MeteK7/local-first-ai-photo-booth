@@ -22,9 +22,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.config import ROOT, Settings
 from app.db import Base
 from app.i18n import UiMessage, legacy_messages
-from app.media import asset_path, save_jpeg
+from app.media import save_jpeg
 from app.multi_photo import StripLayout
-from app.photos import Filmstrip, require_session, stored_file
+from app.photos import Filmstrip, require_session, stored_asset_path, stored_file
 from app.results import RESULT_AREAS, PhotoResultKind, require_owned_result
 
 router = APIRouter(prefix="/api/sessions/current/photos/print-jobs", tags=["printing"])
@@ -128,7 +128,7 @@ def request_print(body: PrintRequest, request: Request, response: Response,
         file_print = session.is_test and not (session.test_config or {}).get("real_printing", False)
         if not file_print and not printer_configured(settings):
             raise HTTPException(503, "Printing is unavailable on this booth.")
-        stored_file(request, RESULT_AREAS[body.kind], asset)
+        stored_file(request, RESULT_AREAS[body.kind], asset, db=db)
         now = datetime.now(UTC)
         if job is None:
             job = PrintJob(
@@ -219,7 +219,8 @@ def process_print_queue(settings: Settings, sessions, runtime=None) -> None:
         else:
             kind, asset = "original", job.original_id
         try:
-            source = asset_path(settings.data_root, RESULT_AREAS[kind], asset)
+            with sessions() as db:
+                source = stored_asset_path(settings.data_root, RESULT_AREAS[kind], asset, db=db)
             save_jpeg(settings.data_root, "test-prints", job.id, source.read_bytes())
             result = SpoolResult(PrintState.SENT, "Test print saved to a local JPEG file.")
         except (OSError, ValueError):
@@ -238,7 +239,8 @@ def process_print_queue(settings: Settings, sessions, runtime=None) -> None:
         else:
             kind, asset = "original", job.original_id
         try:
-            image = asset_path(settings.data_root, RESULT_AREAS[kind], asset)
+            with sessions() as db:
+                image = stored_asset_path(settings.data_root, RESULT_AREAS[kind], asset, db=db)
             if not image.is_file():
                 raise FileNotFoundError
         except (OSError, ValueError):

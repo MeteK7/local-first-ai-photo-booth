@@ -21,7 +21,7 @@ from app.config import ROOT
 from app.developer_providers import ReplayStore
 from app.i18n import LocalizedError
 from app.media import asset_path, jpeg_dimensions
-from app.photos import OriginalPhoto, PhotoView, require_session
+from app.photos import OriginalPhoto, PhotoView, require_session, stored_asset_path
 from app.sessions import BoothSession, Experience, State
 
 router = APIRouter(tags=["developer testing"])
@@ -134,8 +134,8 @@ def test_provider_name(config):
     return "gemini" if config["mode"] == "live" or config["mode"] == "replay" and config["allow_live"] else "mock"
 
 
-def require_test(db, token):
-    session = require_session(db, token)
+def require_test(db, token, *, lock=False):
+    session = require_session(db, token, lock=lock)
     if not session.is_test or session.experience != Experience.SINGLE:
         raise LocalizedError(404, "developer.disabled")
     return session
@@ -188,7 +188,8 @@ def samples(settings):
 
 def eligible_previous(db, settings):
     cutoff = datetime.now(UTC) - timedelta(hours=settings.developer_previous_hours)
-    return [photo for photo in db.scalars(select(OriginalPhoto).where(OriginalPhoto.captured_at >= cutoff)
+    return [photo for photo in db.scalars(select(OriginalPhoto).where(
+            OriginalPhoto.captured_at >= cutoff, OriginalPhoto.storage_id.is_(None))
             .order_by(OriginalPhoto.captured_at.desc()).limit(30))
             if asset_path(settings.data_root, "originals", photo.id).is_file()]
 
@@ -231,12 +232,21 @@ def clean_import(content):
 def choose_source(body: SourceRequest, request: Request, booth_customer: str | None = Cookie(default=None)):
     settings = request.app.state.settings
     with request.app.state.db.begin() as db:
-        session = require_test(db, booth_customer)
+        session = require_test(db, booth_customer, lock=True)
+        existing = db.scalar(select(OriginalPhoto).where(OriginalPhoto.session_id == session.id,
+                                                      OriginalPhoto.request_id == body.request_id))
+        if existing is not None:
+            return existing
         if body.source == "previous":
             photo = next((photo for photo in eligible_previous(db, settings) if photo.id == body.photo_id), None)
             if photo is None:
                 raise LocalizedError(404, "developer.photoMissing")
-            content = asset_path(settings.data_root, "originals", photo.id).read_bytes()
+            reused = OriginalPhoto(id=uuid4(), session_id=session.id, request_id=body.request_id,
+                captured_at=datetime.now(UTC), byte_size=photo.byte_size, width=photo.width, height=photo.height,
+                source="previous", storage_id=photo.storage_id or photo.id)
+            db.add(reused)
+            db.flush()
+            return reused
         elif body.source == "sample":
             path = samples(settings).get(body.sample)
             if path is None or not path.is_file():
@@ -278,7 +288,7 @@ def save_replay(job_id: UUID, request: Request, booth_admin: str | None = Cookie
         if job is None or job.state != "completed" or job.provider != "gemini" or not job.sends_photo:
             raise LocalizedError(404, "developer.realResultOnly")
         try:
-            photo = upload_copy(asset_path(settings.data_root, "originals", job.original_id).read_bytes(), settings.ai_input_max_edge)
+            photo = upload_copy(stored_asset_path(settings.data_root, "originals", job.original_id, db=db).read_bytes(), settings.ai_input_max_edge)
             image = asset_path(settings.data_root, "ai-generated", job.id).read_bytes()
         except (OSError, ValueError, AIFailure):
             raise LocalizedError(404, "developer.photoMissing") from None

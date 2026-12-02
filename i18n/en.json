@@ -167,7 +167,7 @@
   "ai.status.consent": "Please read the current AI notice and give consent before generating.",
   "ai.status.theme": "This theme is unavailable. Choose another theme.",
   "ai.status.pending": "An AI photo is already being created for this session. Please wait for it to finish.",
-  "ai.status.requestConflict": "This request belongs to another photo. Please try again.",
+  "ai.status.requestConflict": "This request belongs to another photo or selection. Please try again.",
   "common.brand": "Local Photo Booth",
   "common.brandHeading": "LOCAL PHOTO BOOTH",
   "common.language": "Language",
