@@ -38,7 +38,7 @@ import { I18n } from '../shared/i18n';
             <div class="example-gallery">
               <div class="example-portraits">
                 @for (example of examples; track example.id) {
-                  <figure [class.example-failed]="failedExamples().has(example.id)">
+                  <figure [class.example-failed]="failedExamples().has(example.id)" [class.example-superhero]="example.id === 'superhero'">
                     <img [src]="example.src" alt="" (error)="exampleFailed(example.id)" [hidden]="failedExamples().has(example.id)">
                     @if (failedExamples().has(example.id)) { <span class="example-placeholder">{{ i18n.text('ai.entry.exampleUnavailable') }}</span> }
                     <figcaption>{{ exampleName(example.id) }}</figcaption>
@@ -123,7 +123,7 @@ export class AIEntry {
   readonly previewUrl = computed(() => this.originalAttempt() ? `${this.originalUrl()}?preview_attempt=${this.originalAttempt()}` : this.originalUrl());
   protected readonly examples = [
     { id: 'astronaut', src: '/assets/ai-examples/astronaut.webp' },
-    { id: 'scientist', src: '/assets/ai-examples/scientist.webp' },
+    { id: 'superhero', src: '/assets/ai-examples/entry-superhero.webp' },
     { id: 'red-carpet', src: '/assets/ai-examples/red-carpet.webp' },
   ];
 

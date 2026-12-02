@@ -6,18 +6,35 @@ import { I18n, UiMessage } from '../shared/i18n';
 @Component({
   selector: 'app-welcome',
   imports: [RouterLink],
+  styleUrl: './welcome.css',
   template: `
     <section class="welcome">
       <div class="welcome-copy">
         <h1>{{ i18n.text('welcome.headlineStart') }}<br>{{ i18n.text('welcome.headlineEnd') }}</h1>
         <p class="intro">{{ i18n.text('welcome.intro') }}</p>
-        <div class="actions">
-          <button class="primary" type="button" [disabled]="busy()" (click)="startSingle()">{{ i18n.text('common.single') }}</button>
-          <a class="secondary" routerLink="/multi-photo-studio">{{ i18n.text('common.multi') }}</a>
-        </div>
-        @if (error(); as errors) { <p class="error" role="alert">{{ i18n.notices(errors) }}</p> }
       </div>
       <div class="lens-panel" aria-hidden="true"><div class="lens"></div></div>
+      <div class="welcome-choices" role="group" [attr.aria-label]="i18n.text('welcome.choose')">
+        <button class="welcome-card" type="button" [attr.aria-label]="i18n.text('common.single')"
+          aria-describedby="welcome-single-description" [disabled]="busy()" (click)="startSingle()">
+          <img class="welcome-illustration" src="/assets/welcome/single-photo.svg" alt="" aria-hidden="true" width="300" height="190">
+          <span class="welcome-card-copy">
+            <span class="welcome-card-title">{{ i18n.text('common.single') }}</span>
+            <span id="welcome-single-description" class="welcome-card-description">{{ i18n.text('welcome.singleDescription') }}</span>
+          </span>
+          <span class="welcome-card-start" aria-hidden="true">{{ i18n.text('welcome.startSingle') }}<span>→</span></span>
+        </button>
+        <a class="welcome-card" routerLink="/multi-photo-studio" [attr.aria-label]="i18n.text('common.multi')"
+          aria-describedby="welcome-multi-description">
+          <img class="welcome-illustration" src="/assets/welcome/multi-photo.svg" alt="" aria-hidden="true" width="300" height="190">
+          <span class="welcome-card-copy">
+            <span class="welcome-card-title">{{ i18n.text('common.multi') }}</span>
+            <span id="welcome-multi-description" class="welcome-card-description">{{ i18n.text('welcome.multiDescription') }}</span>
+          </span>
+          <span class="welcome-card-start" aria-hidden="true">{{ i18n.text('welcome.startMulti') }}<span>→</span></span>
+        </a>
+      </div>
+      @if (error(); as errors) { <p class="error welcome-error" role="alert">{{ i18n.notices(errors) }}</p> }
     </section>
   `,
 })

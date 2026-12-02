@@ -36,6 +36,12 @@
 .example-portraits figure { position: relative; inline-size: 100%; block-size: 85%; min-block-size: 200px; border-radius: 18px; overflow: hidden; background: linear-gradient(160deg, #59777b, #273548); }
 .example-portraits figure:nth-child(2) { block-size: 100%; }
 .example-portraits img { inline-size: 100%; block-size: 100%; display: block; object-fit: cover; }
+.example-portraits .example-superhero img {
+  object-position: 35% center;
+  /* Lift the portrait while keeping the bottom of the panel filled. */
+  block-size: 104%;
+  transform: translateY(-3.5%);
+}
 .example-portraits figcaption { position: absolute; inset: auto 0 0; padding: 32px 8px 14px; color: #fff; font-size: 20px; text-align: center; line-height: 1.3; background: linear-gradient(transparent, #111b28e8); }
 .example-placeholder { display: grid; block-size: 100%; align-content: center; padding: 12px; font-size: 20px; text-align: center; color: #fff; }
 .example-disclosure { text-align: center; }

@@ -120,6 +120,9 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }
       await page.setViewportSize(size); await page.goto('/session');
       if (language === 'tr') await page.getByRole('button', { name: 'Türkçe', exact: true }).click();
       const choice = page.locator('.experience-choice'); await expect(choice).toBeVisible();
+      const middleExample = choice.locator('.example-portraits figure').nth(1);
+      await expect(middleExample.locator('img')).toHaveAttribute('src', '/assets/ai-examples/entry-superhero.webp');
+      await expect(middleExample.locator('figcaption')).toHaveText(language === 'tr' ? 'Süper kahraman' : 'Superhero');
       await expect(page.locator('.ai-choice-action')).toBeEnabled();
       await expect.poll(() => page.locator('.example-portraits img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
       const geometry = async () => page.evaluate(() => ({
@@ -197,10 +200,18 @@ for (const state of [
   });
 }
 
-test('keeps entry controls readable and reachable on a narrow display', async ({ page }) => {
+test('keeps entry controls readable and reachable on a narrow display', async ({ page }, testInfo) => {
   const booth = await mockBooth(page, false, { provider: 'gemini' });
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/session');
   await expect(page.locator('.experience-choice')).toBeVisible();
+  const middleExample = page.locator('.example-portraits figure').nth(1);
+  await expect(middleExample.locator('img')).toHaveAttribute('src', '/assets/ai-examples/entry-superhero.webp');
+  await expect.poll(() => middleExample.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await page.screenshot({ path: testInfo.outputPath('superhero-entry-mobile-en.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Türkçe', exact: true }).click();
+  await expect(middleExample.locator('figcaption')).toHaveText('Süper kahraman');
+  await page.screenshot({ path: testInfo.outputPath('superhero-entry-mobile-tr.png'), fullPage: true });
+  await page.getByRole('button', { name: 'English', exact: true }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.locator('.ai-choice-action').click();
   await expect(page.locator('.consent-screen')).toBeVisible();

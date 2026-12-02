@@ -56,6 +56,10 @@ button:disabled { cursor: default; opacity: .47; }
   .site-tools { flex: 1 1 auto; justify-content: space-between; }
 }
 .shell { width: min(1280px, 100%); margin-inline: auto; padding: clamp(22px, 5vw, 72px); }
+.shell:has(.welcome) { width: min(1440px, 100%); padding: clamp(28px, 4.8vh, 56px) clamp(24px, 4.5vw, 72px) 24px; }
+@media (max-height: 850px) and (min-width: 901px) and (min-aspect-ratio: 1 / 1) {
+  .shell:has(.welcome) { padding-block-start: 24px; }
+}
 .welcome { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; gap: clamp(24px, 5vw, 80px); }
 .welcome-copy { align-self: center; padding-block: 24px; }
 h1, h2, p { margin-top: 0; }
