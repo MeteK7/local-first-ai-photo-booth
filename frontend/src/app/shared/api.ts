@@ -194,6 +194,7 @@ export interface AIJob {
   kind: 'effect';
   state: 'queued' | 'processing' | 'completed' | 'failed' | 'interrupted' | 'canceled';
   theme_id: string;
+  year?: number | null;
   provider: 'mock' | 'gemini';
   messages: UiMessage[];
   deadline_at: string;
@@ -211,7 +212,8 @@ export interface AICatalog {
   daily_remaining: number;
   consent_version: string;
   timeout_seconds: number;
-  themes: { id: string; names: { en: string; tr: string }; thumbnail: string }[];
+  themes: { id: string; names: { en: string; tr: string }; thumbnail: string;
+    year_selection?: { min: number; max: number; default: number } }[];
   jobs: AIJob[];
 }
 
@@ -303,10 +305,11 @@ export class Api {
     }).pipe(timeout(8000)));
   }
   generateAI(photo: PhotoFile, themeId: string, requestId: string, consentVersion: string,
-             outputFormat: 'auto' | '3:2' | '2:3', consentProvider: 'mock' | 'gemini') {
+             outputFormat: 'auto' | '3:2' | '2:3', consentProvider: 'mock' | 'gemini', year?: number) {
     return firstValueFrom(this.http.post<AIJob>(`${photos}/ai`, {
       asset_id: photo.id, theme_id: themeId, request_id: requestId,
       consent: true, consent_version: consentVersion, consent_provider: consentProvider, output_format: outputFormat,
+      ...(year === undefined ? {} : { year }),
     }).pipe(timeout(8000)));
   }
   aiStatus(id: string) {

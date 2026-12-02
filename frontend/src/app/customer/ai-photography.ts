@@ -38,11 +38,11 @@ import { AILookbook } from './ai-lookbook';
     }
     @if (showLookbook()) {
       @defer (on immediate) {
-      <app-ai-lookbook [catalog]="catalog()" [themeId]="themeId()" [format]="format()"
+      <app-ai-lookbook [catalog]="catalog()" [themeId]="themeId()" [format]="format()" [year]="year()"
         [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [landscape]="photo().width >= photo().height"
         [locked]="locked()" [busy]="pending() || sending()" [checking]="checking()" [canGenerate]="canGenerate()" [photoSource]="photo().source"
         [hasResults]="results().length > 0" [unavailableKey]="unavailableKey()" [timedOut]="timedOut()"
-        [problem]="lookbookProblem()" (themeChange)="themeId.set($event)" (formatChange)="format.set($event)"
+        [problem]="lookbookProblem()" (themeChange)="themeId.set($event)" (formatChange)="format.set($event)" (yearChange)="year.set($event)"
         (create)="generate()" (refresh)="refresh()"
         (results)="galleryRequested.set(false)" />
       } @placeholder { <p role="status">{{ i18n.text('ai.themes') }}</p> }
@@ -57,7 +57,7 @@ import { AILookbook } from './ai-lookbook';
           <div class="results-heading">
             <h1 #resultHeading id="ai-result-title" tabindex="-1">{{ i18n.text('ai.result') }}</h1>
             <div class="results-context">
-              <p>{{ i18n.text('ai.gallery.photoNumber', { number: selectedNumber() }) }} <span aria-hidden="true">·</span> {{ selected() ? themeName(selected()!.theme_id) : '' }}</p>
+              <p>{{ i18n.text('ai.gallery.photoNumber', { number: selectedNumber() }) }} <span aria-hidden="true">·</span> {{ selected() ? jobName(selected()!) : '' }}</p>
             </div>
           </div>
           <div class="results-next-actions">
@@ -98,13 +98,13 @@ import { AILookbook } from './ai-lookbook';
             <div class="saved-photo-list" role="group" [attr.aria-label]="i18n.text('ai.results')">
             @for (job of results(); track job.id) {
               <button type="button" class="saved-photo" [disabled]="locked()" [attr.aria-pressed]="selectedId() === job.id"
-                      [attr.aria-label]="i18n.text('ai.gallery.versionLabel', { number: $index + 1, theme: themeName(job.theme_id) })"
+                      [attr.aria-label]="i18n.text('ai.gallery.versionLabel', { number: $index + 1, theme: jobName(job) })"
                       (click)="selectedId.set(job.id)">
                 <span class="version-preview" aria-hidden="true">
                   @if (!failedThumbnails().has(job.id)) { <img [src]="api.aiUrl(job.id, 'preview')" alt="" (error)="thumbnailFailed(job.id)"> }
                   @else { <span>{{ i18n.number($index + 1) }}</span> }
                 </span>
-                <span class="version-description"><span class="version-number">{{ i18n.text('ai.gallery.photoNumber', { number: $index + 1 }) }}</span><strong>{{ themeName(job.theme_id) }}</strong></span>
+                <span class="version-description"><span class="version-number">{{ i18n.text('ai.gallery.photoNumber', { number: $index + 1 }) }}</span><strong>{{ jobName(job) }}</strong></span>
                 @if (selectedId() === job.id) { <span class="version-selected"><span aria-hidden="true">✓</span><span>{{ i18n.text('ai.lookbook.selected') }}</span></span> }
               </button>
             }
@@ -123,7 +123,7 @@ import { AILookbook } from './ai-lookbook';
     @if (mode() === 'themes') {
       @for (job of presentationJob() ? [presentationJob()!] : []; track job.id) {
         @defer (on immediate) {
-        <app-ai-colour-room [job]="job" [theme]="themeName(job.theme_id)"
+        <app-ai-colour-room [job]="job" [theme]="jobName(job)"
           [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [resultUrl]="api.aiUrl(job.id, 'preview')"
           [originalRatio]="photo().width / photo().height"
           [timeoutSeconds]="catalog()?.timeout_seconds ?? 120" [timedOut]="timedOut()"
@@ -149,6 +149,7 @@ export class AIPhotography implements OnInit, OnDestroy {
   readonly consented = signal(false);
   readonly themeId = signal('');
   readonly format = signal<'auto' | '3:2' | '2:3'>('auto');
+  readonly year = signal(1970);
   readonly jobs = signal<AIJob[]>([]);
   readonly selectedId = signal<string | null>(null);
   readonly sending = signal(false);
@@ -182,6 +183,7 @@ export class AIPhotography implements OnInit, OnDestroy {
   });
   readonly canOpen = computed(() => (!!this.catalog()?.enabled && !this.unavailableKey()) || this.jobs().length > 0);
   readonly canGenerate = computed(() => this.consented() && !!this.catalog()?.themes.some(theme => theme.id === this.themeId()) && !!this.catalog()?.enabled
+    && this.validYear()
     && (!!this.catalog()?.test_unlimited || ((this.catalog()?.remaining ?? 0) > 0 && (this.catalog()?.daily_remaining ?? 0) > 0))
     && !this.checking() && !this.pending() && !this.sending() && !this.locked());
   private readonly studio = viewChild(CreativeStudio);
@@ -194,6 +196,7 @@ export class AIPhotography implements OnInit, OnDestroy {
   private destroyed = false;
   private timer?: ReturnType<typeof setTimeout>;
   private requestId?: string;
+  private requestOptions?: string;
   private handoffTimer?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void { void this.refresh(); }
@@ -211,6 +214,8 @@ export class AIPhotography implements OnInit, OnDestroy {
       }
       if (catalog.jobs.some(job => !this.jobs().some(previous => previous.id === job.id))) this.requestId = undefined;
       this.catalog.set(catalog);
+      if (!previous) this.year.set(catalog.jobs.filter(job => job.year != null).at(-1)?.year
+        ?? catalog.themes.find(theme => theme.id === 'time-machine')?.year_selection?.default ?? 1970);
       this.catalogFailed.set(false);
       this.jobs.set(catalog.jobs);
       this.timedOut.set(false);
@@ -265,16 +270,28 @@ export class AIPhotography implements OnInit, OnDestroy {
   themeName(id: string): string {
     return this.catalog()?.themes.find(theme => theme.id === id)?.names[this.i18n.locale()] ?? id;
   }
+  jobName(job: AIJob): string {
+    const name = this.themeName(job.theme_id);
+    return job.year == null ? name : `${name} · ${job.year}`;
+  }
+  private validYear(): boolean {
+    if (this.themeId() !== 'time-machine') return true;
+    const range = this.catalog()?.themes.find(theme => theme.id === this.themeId())?.year_selection;
+    return !!range && Number.isInteger(this.year()) && this.year() >= range.min && this.year() <= range.max;
+  }
 
   async generate(): Promise<void> {
     if (!this.canGenerate()) return;
     this.sending.set(true);
     this.error.set(null);
     this.timedOut.set(false);
+    const year = this.themeId() === 'time-machine' ? this.year() : undefined;
+    const options = JSON.stringify([this.themeId(), this.format(), year, this.catalog()!.provider, this.catalog()!.consent_version]);
+    if (this.requestOptions !== options) { this.requestId = undefined; this.requestOptions = options; }
     this.requestId ??= crypto.randomUUID();
     try {
       const job = await this.api.generateAI(this.photo(), this.themeId(), this.requestId,
-        this.catalog()!.consent_version, this.format(), this.catalog()!.provider);
+        this.catalog()!.consent_version, this.format(), this.catalog()!.provider, year);
       this.requestId = undefined;
       if (this.destroyed) return;
       const existing = this.jobs().some(previous => previous.id === job.id);

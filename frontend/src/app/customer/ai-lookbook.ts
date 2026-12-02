@@ -39,6 +39,30 @@ type PrintFormat = 'auto' | '3:2' | '2:3';
           </button>
         }
       </div>
+      @if (selectedTheme()?.year_selection; as range) {
+        <section class="time-machine" aria-labelledby="time-machine-title">
+          <div class="year-heading">
+            <label id="time-machine-title" for="time-machine-year">{{ i18n.text('ai.timeMachine.chooseYear') }}</label>
+            <output for="time-machine-year">{{ year() }}</output>
+            <p id="time-machine-hint">{{ i18n.text('ai.timeMachine.hint') }}</p>
+          </div>
+          <div class="year-controls">
+            <div class="year-range">
+              <span aria-hidden="true">{{ range.min }}</span>
+              <input id="time-machine-year" type="range" [min]="range.min" [max]="range.max" step="1"
+                [value]="year()" [disabled]="locked() || busy()" aria-describedby="time-machine-hint"
+                [attr.aria-valuetext]="'' + year()" (input)="selectYear($event)">
+              <span aria-hidden="true">{{ range.max }}</span>
+            </div>
+            <div class="decade-shortcuts" role="group" [attr.aria-label]="i18n.text('ai.timeMachine.decades')">
+              @for (decade of decades(); track decade) {
+                <button type="button" [disabled]="locked() || busy()" [attr.aria-pressed]="year() === decade"
+                  (click)="yearChange.emit(decade)">{{ decade }}</button>
+              }
+            </div>
+          </div>
+        </section>
+      }
       @if (catalog()?.test_notice || catalog()?.provider === 'mock' || unavailableKey() || problem()?.length || timedOut()) {
       <div class="lookbook-notices">
         @if (catalog()?.test_notice || catalog()?.provider === 'mock') { <p class="mock-notice">{{ i18n.text(catalog()?.test_notice ?? 'ai.mockNotice') }}</p> }
@@ -54,7 +78,7 @@ type PrintFormat = 'auto' | '3:2' | '2:3';
       <div class="creation-dock">
         <div class="selection-summary" aria-live="polite">
           <span class="selected-label">{{ i18n.text('ai.lookbook.yourTheme') }}</span>
-          <strong>{{ selectedTheme()?.names?.[i18n.locale()] ?? i18n.text('ai.themes') }}</strong>
+          <strong>{{ selectedTheme()?.names?.[i18n.locale()] ?? i18n.text('ai.themes') }}@if (selectedTheme()?.year_selection) { · {{ year() }} }</strong>
           <span>{{ i18n.text(catalog()?.test_unlimited ? 'developer.testAllowance' : catalog()?.test_mode === 'live' ? 'developer.liveRemaining' : 'ai.lookbook.remaining', { count: catalog()?.remaining ?? 0 }) }}</span>
         </div>
         <label class="format-field"><span>{{ i18n.text('ai.format') }}</span>
@@ -87,6 +111,7 @@ export class AILookbook {
   readonly landscape = input(true);
   readonly photoSource = input<PhotoFile['source']>(undefined);
   readonly format = input<PrintFormat>('auto');
+  readonly year = input(1970);
   readonly locked = input(false);
   readonly busy = input(false);
   readonly checking = input(false);
@@ -97,10 +122,15 @@ export class AILookbook {
   readonly timedOut = input(false);
   readonly themeChange = output<string>();
   readonly formatChange = output<PrintFormat>();
+  readonly yearChange = output<number>();
   readonly create = output<void>();
   readonly results = output<void>();
   readonly refresh = output<void>();
   readonly selectedTheme = computed(() => this.catalog()?.themes.find(theme => theme.id === this.themeId()));
+  readonly decades = computed(() => {
+    const range = this.selectedTheme()?.year_selection;
+    return range ? [1920, 1950, 1970, 1980, 1990, 2000, 2020].filter(year => year >= range.min && year <= range.max) : [];
+  });
   readonly failedImages = signal(new Map<string, number>());
   readonly originalFailed = signal(false);
   private readonly originalAttempt = signal(0);
@@ -116,6 +146,9 @@ export class AILookbook {
     this.failedImages.update(previous => new Map(previous).set(id, (previous.get(id) ?? 0) + 1));
   }
   selectFormat(event: Event): void { this.formatChange.emit((event.target as HTMLSelectElement).value as PrintFormat); }
+  selectYear(event: Event): void {
+    if (!this.locked() && !this.busy()) this.yearChange.emit((event.target as HTMLInputElement).valueAsNumber);
+  }
   viewOriginal(): void { if (!this.locked()) this.originalDialog()?.nativeElement.showModal(); }
   closeOriginal(): void { this.originalDialog()?.nativeElement.close(); }
   retryOriginal(): void { this.originalAttempt.update(value => value + 1); this.originalFailed.set(false); }

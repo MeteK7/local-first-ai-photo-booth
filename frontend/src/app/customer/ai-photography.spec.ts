@@ -41,6 +41,75 @@ describe('AI photography additional path', () => {
   mockModalDialogs();
   afterEach(() => vi.useRealTimers());
 
+  it('uses the supplied superhero portrait in the middle introduction slot with localized captions', async () => {
+    const { fixture, http, component } = await setup();
+    const middle = fixture.nativeElement.querySelectorAll('.example-portraits figure')[1] as HTMLElement;
+    expect(middle.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/entry-superhero.webp');
+    expect(middle.querySelector('figcaption')!.textContent).toBe('Superhero');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(middle.querySelector('figcaption')!.textContent).toBe('Süper kahraman');
+    component.catalog.set({ ...catalog, themes: [...catalog.themes,
+      { id: 'superhero', names: { en: 'Hero portrait', tr: 'Kahraman portresi' }, thumbnail: '/hero.svg' },
+    ] });
+    fixture.detectChanges();
+    expect(middle.querySelector('figcaption')!.textContent).toBe('Kahraman portresi');
+    expect(component.themeId()).toBe('scientist');
+    http.expectNone(request => request.method === 'POST');
+    http.verify(); fixture.destroy();
+  });
+
+  it('submits the selected year only for Time Machine and uses a fresh request when the year changes', async () => {
+    const { fixture, http, component } = await setup({ ...catalog, themes: [...catalog.themes,
+      { id: 'time-machine', names: { en: 'Time Machine', tr: 'Zaman Makinesi' }, thumbnail: '/time.svg',
+        year_selection: { min: 1920, max: 2026, default: 1970 } },
+    ] });
+    component.open(); component.consented.set(true); component.continue(); fixture.detectChanges();
+    await vi.waitFor(() => { fixture.detectChanges(); expect(fixture.nativeElement.querySelector('app-ai-lookbook')).not.toBeNull(); });
+    fixture.nativeElement.querySelector('.theme-card[aria-label="Time Machine"]').click(); fixture.detectChanges();
+    const slider = fixture.nativeElement.querySelector('input[type=range]') as HTMLInputElement;
+    slider.value = '1987'; slider.dispatchEvent(new Event('input')); fixture.detectChanges();
+    expect(component.year()).toBe(1987);
+    http.expectNone(request => request.method === 'POST');
+    const first = component.generate();
+    const generation = http.expectOne(`${base}/ai`);
+    expect(generation.request.body).toMatchObject({ theme_id: 'time-machine', year: 1987, consent: true });
+    const requestId = generation.request.body.request_id;
+    generation.flush({}, { status: 503, statusText: 'Unavailable' }); await first;
+    component.year.set(1950);
+    const second = component.generate();
+    const changed = http.expectOne(`${base}/ai`);
+    expect(changed.request.body.year).toBe(1950);
+    expect(changed.request.body.request_id).not.toBe(requestId);
+    changed.flush({}, { status: 503, statusText: 'Unavailable' }); await second;
+    component.themeId.set('scientist');
+    const third = component.generate();
+    const existing = http.expectOne(`${base}/ai`);
+    expect(existing.request.body).not.toHaveProperty('year');
+    existing.flush({}, { status: 503, statusText: 'Unavailable' }); await third;
+    component.themeId.set('time-machine');
+    component.year.set(1919); expect(component.canGenerate()).toBe(false);
+    component.year.set(2027); expect(component.canGenerate()).toBe(false);
+    component.year.set(1980.5); expect(component.canGenerate()).toBe(false);
+    http.verify(); fixture.destroy();
+  });
+
+  it('restores Time Machine years in the saved gallery and subsequent selections', async () => {
+    const job: AIJob = { id: 'saved-time-machine', kind: 'effect', state: 'completed', theme_id: 'time-machine', year: 1925,
+      provider: 'mock', deadline_at: new Date().toISOString(), aspect_ratio: '3:2', messages: [] };
+    const { fixture, http, component } = await setup({ ...catalog, jobs: [job], themes: [
+      { id: 'time-machine', names: { en: 'Time Machine', tr: 'Zaman Makinesi' }, thumbnail: '/time.svg',
+        year_selection: { min: 1920, max: 2026, default: 1970 } },
+    ] });
+    component.open(); component.consented.set(true); component.continue(); fixture.detectChanges();
+    http.expectOne(request => request.url.endsWith('/print-jobs')).flush(null);
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(component.year()).toBe(1925);
+    expect(fixture.nativeElement.querySelector('.version-description strong').textContent).toBe('Time Machine · 1925');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.version-description strong').textContent).toBe('Zaman Makinesi · 1925');
+    http.verify(); fixture.destroy();
+  });
+
   it('keeps Classic available and sends nothing before affirmative consent', async () => {
     const { fixture, http, component } = await setup();
     expect(component.mode()).toBe('choice');

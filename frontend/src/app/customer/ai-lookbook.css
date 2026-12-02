@@ -1,7 +1,6 @@
 :host { display: block; block-size: 100%; min-inline-size: 0; }
 [hidden] { display: none !important; }
-.lookbook { --paper: #fff0bd; --muted: #c5cdd4; color: #f8f2e8; display: grid; grid-template-rows: auto minmax(240px, 1fr) auto; gap: 20px; block-size: 100%; }
-.lookbook:has(.lookbook-notices) { grid-template-rows: auto minmax(240px, 1fr) auto auto; }
+.lookbook { --paper: #fff0bd; --muted: #c5cdd4; color: #f8f2e8; display: grid; grid-template-rows: auto minmax(240px, 1fr); grid-auto-rows: auto; gap: 20px; block-size: 100%; }
 .lookbook :is(h1, p), .lookbook-original :is(h2, p, figure) { margin: 0; }
 .lookbook button, .lookbook select, .lookbook-original button { font: 500 22px/1.3 "Segoe UI", system-ui, sans-serif; min-block-size: 64px; border-radius: 10px; padding: 14px 20px; }
 .lookbook button:focus-visible, .lookbook select:focus-visible, .lookbook-original button:focus-visible { outline: 3px solid #fff0bd; outline-offset: 4px; }
@@ -17,7 +16,7 @@
 .customer-ticket img { display: block; inline-size: 192px; block-size: 128px; object-fit: contain; background: #202a35; border-radius: 8px; }
 .customer-ticket small { display: block; color: var(--muted); font-size: 18px; line-height: 1.4; letter-spacing: .06em; margin-block-end: 6px; }
 .ticket-link { display: block; font-size: 20px; color: var(--muted); text-decoration: underline; text-underline-offset: 5px; margin-block-start: 8px; }
-.lookbook-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(240px, 1fr); gap: 22px; min-block-size: 0; }
+.lookbook-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); grid-auto-rows: minmax(240px, 1fr); gap: 22px; min-block-size: 0; }
 .lookbook .theme-card { position: relative; min-inline-size: 0; min-block-size: 240px; padding: 0; border: 2px solid #5b6874; background: #202a35; color: inherit; overflow: hidden; display: flex; flex-direction: column; text-align: start; transition: transform 180ms ease; }
 .theme-card:hover:enabled { transform: translateY(-3px); }
 .lookbook .theme-card[aria-pressed="true"] { border-color: var(--paper); box-shadow: 0 0 0 2px var(--paper); }
@@ -27,6 +26,21 @@
 .theme-selected { position: absolute; inset: 12px 12px auto auto; border-radius: 5px; padding: 7px 12px; background: var(--paper); color: #242a2e; font-size: 18px; }
 .theme-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 96px; min-block-size: 96px; padding: 16px 18px; font-size: 25px; line-height: 1.25; }
 .theme-caption > span { color: var(--muted); font-size: 22px; }
+.time-machine { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.6fr); align-items: center; gap: 28px; padding: 18px 24px; border: 1px solid #788591; border-radius: 12px; background: #202a35; }
+.year-heading { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 16px; }
+.year-heading label { font-size: 24px; }
+.year-heading output { color: var(--paper); font-size: 38px; line-height: 1; font-variant-numeric: tabular-nums; }
+.year-heading p { grid-column: 1 / -1; color: var(--muted); font-size: 18px; line-height: 1.4; }
+.year-controls { min-inline-size: 0; }
+.year-range { display: flex; align-items: center; gap: 16px; font-size: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.year-range input { flex: 1; min-inline-size: 0; inline-size: 100%; block-size: 44px; margin: 0; padding: 0; accent-color: var(--paper); cursor: pointer; }
+.year-range input:focus-visible { outline: 3px solid var(--paper); outline-offset: 4px; border-radius: 6px; }
+.year-range input:disabled { cursor: default; opacity: .6; }
+.decade-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
+.lookbook .decade-shortcuts button { flex: 1; min-block-size: 48px; padding: 8px 10px; border: 1px solid #788591; background: transparent; color: #f8f2e8; font-size: 18px; }
+.lookbook .decade-shortcuts button:hover:enabled { background: #35434f; }
+.lookbook .decade-shortcuts button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: #222b30; }
+.lookbook .decade-shortcuts button:disabled { opacity: .6; }
 .lookbook-notices { display: grid; gap: 8px; }
 .lookbook .mock-notice { text-align: center; color: var(--muted); font-size: 18px; line-height: 1.4; }
 .lookbook .recovery { border-inline-start: 3px solid #e6ca97; padding-inline-start: 16px; color: #f8f2e8; font-size: 22px; line-height: 1.4; }
@@ -52,8 +66,7 @@
 .lookbook-original figure > img { inline-size: 100%; block-size: 100%; object-fit: contain; min-block-size: 0; }
 .lookbook-original figure > div { align-self: center; display: grid; gap: 24px; justify-items: center; }
 @media (max-height: 850px) and (min-aspect-ratio: 1 / 1) {
-  .lookbook { gap: 8px; grid-template-rows: auto minmax(190px, 1fr) auto; }
-  .lookbook:has(.lookbook-notices) { grid-template-rows: auto minmax(190px, 1fr) auto auto; }
+  .lookbook { gap: 8px; grid-template-rows: auto minmax(190px, 1fr); }
   .lookbook-context { margin-block-end: 8px; }
   .lookbook-heading { gap: 24px; }
   .lookbook h1 { font-size: 42px; }
@@ -69,10 +82,13 @@
   .selection-summary strong { font-size: 26px; }
   .selection-summary { font-size: 18px; }
   .lookbook .create-action { min-block-size: 72px; font-size: 24px; }
+  .time-machine { padding: 10px 16px; gap: 20px; }
+  .year-heading output { font-size: 32px; }
+  .year-heading label { font-size: 22px; }
+  .year-heading p { font-size: 16px; }
 }
 @media (max-aspect-ratio: 1 / 1) {
-  .lookbook { grid-template-rows: auto minmax(0, 1fr) auto; gap: 24px; }
-  .lookbook:has(.lookbook-notices) { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .lookbook { grid-template-rows: auto minmax(0, 1fr); gap: 24px; }
   .lookbook h1 { font-size: 52px; }
   .lookbook-heading { grid-template-columns: minmax(0, 1fr) 360px; }
   .lookbook-themes { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(300px, 1fr); gap: 24px; }
@@ -82,6 +98,7 @@
   .selection-summary { grid-column: 1 / -1; grid-row: 1; }
   .format-field { grid-column: 1; grid-row: 2; }
   .create-field { grid-column: 2; grid-row: 2; }
+  .time-machine { grid-template-columns: 1fr; gap: 12px; }
 }
 @media (max-width: 700px) {
   .lookbook { block-size: auto; display: flex; flex-direction: column; gap: 24px; }
@@ -97,6 +114,10 @@
   .theme-selected { font-size: 16px; inset: 8px 8px auto auto; padding: 6px 8px; }
   .creation-dock { grid-template-columns: 1fr; gap: 24px; }
   .creation-dock > * { grid-column: auto; grid-row: auto; }
+  .time-machine { padding: 18px 16px; }
+  .year-heading label { font-size: 22px; }
+  .year-range { gap: 10px; font-size: 16px; }
+  .lookbook .decade-shortcuts button { flex: 1 0 20%; }
   .lookbook-original { padding: 24px 20px; }
   .lookbook-original h2 { font-size: 28px; }
 }

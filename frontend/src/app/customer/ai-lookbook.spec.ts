@@ -25,6 +25,42 @@ async function setup() {
 describe('Lookbook presentation', () => {
   mockModalDialogs();
 
+  it('shows the year slider only for Time Machine and emits exact years without generating', async () => {
+    const { fixture, component } = await setup();
+    const year = vi.fn(), create = vi.fn();
+    component.yearChange.subscribe(year); component.create.subscribe(create);
+    fixture.componentRef.setInput('catalog', { ...catalog, themes: [...catalog.themes,
+      { id: 'time-machine', names: { en: 'Time Machine', tr: 'Zaman Makinesi' }, thumbnail: '/time-machine.svg',
+        year_selection: { min: 1920, max: 2026, default: 1970 } },
+    ] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[type=range]')).toBeNull();
+    fixture.componentRef.setInput('themeId', 'time-machine'); fixture.detectChanges();
+    const slider = fixture.nativeElement.querySelector('input[type=range]') as HTMLInputElement;
+    expect([slider.min, slider.max, slider.step, slider.value]).toEqual(['1920', '2026', '1', '1970']);
+    slider.value = '1987'; slider.dispatchEvent(new Event('input'));
+    expect(year).toHaveBeenLastCalledWith(1987);
+    fixture.componentRef.setInput('year', 1987); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('output').textContent).toContain('1987');
+    expect(fixture.nativeElement.querySelector('.selection-summary strong').textContent).toContain('Time Machine · 1987');
+    fixture.nativeElement.querySelector('.decade-shortcuts button').click();
+    expect(year).toHaveBeenLastCalledWith(1920);
+    expect(create).not.toHaveBeenCalled();
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.year-heading label').textContent).toBe('Yılını seç');
+    expect(slider.value).toBe('1987');
+    fixture.componentRef.setInput('busy', true); fixture.detectChanges();
+    expect(slider.disabled).toBe(true);
+    expect(Array.from(fixture.nativeElement.querySelectorAll('.decade-shortcuts button') as NodeListOf<HTMLButtonElement>).every(button => button.disabled)).toBe(true);
+    const calls = year.mock.calls.length;
+    slider.dispatchEvent(new Event('input')); expect(year).toHaveBeenCalledTimes(calls);
+    fixture.componentRef.setInput('themeId', 'astronaut'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[type=range]')).toBeNull();
+    fixture.componentRef.setInput('themeId', 'time-machine'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[type=range]').value).toBe('1987');
+    fixture.destroy();
+  });
+
   it('labels the original clearly and keeps empty notices out of the live Lookbook', async () => {
     const { fixture } = await setup();
     fixture.componentRef.setInput('catalog', { ...catalog, provider: 'gemini', reason: 'ready' });
