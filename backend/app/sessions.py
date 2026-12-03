@@ -89,6 +89,8 @@ class SessionView(BaseModel):
     expires_at: datetime
     ended_at: datetime | None
     is_test: bool = False
+    cloud_deletion_pending: bool = False
+    qr_provider: str = "local"
 
 
 class FinishRequest(BaseModel):
@@ -120,7 +122,10 @@ def active_session(db, token: str | None, now: datetime, *, lock: bool = False):
 @router.get("/current", response_model=SessionView | None)
 def current(request: Request, booth_customer: str | None = Cookie(default=None)):
     with request.app.state.db() as db:
-        return active_session(db, booth_customer, datetime.now(UTC))
+        session = active_session(db, booth_customer, datetime.now(UTC))
+        if session is not None:
+            session.qr_provider = request.app.state.qr_delivery.mode(db)
+        return session
 
 
 @router.get("/multi-photo-studio")
@@ -206,6 +211,7 @@ def start(request: Request, response: Response, body: StartRequest | None = None
         existing = active_session(db, booth_customer, now, lock=True)
         if existing:
             response.status_code = 200
+            existing.qr_provider = request.app.state.qr_delivery.mode(db)
             return existing
         if runtime.enabled and runtime.clock() >= runtime.expires_at:
             raise LocalizedError(409, "developer.activeSession")
@@ -223,6 +229,7 @@ def start(request: Request, response: Response, body: StartRequest | None = None
         )
         db.add(session)
         db.flush()
+        session.qr_provider = request.app.state.qr_delivery.mode(db)
         response.set_cookie(
             COOKIE, token, httponly=True, samesite="strict", path="/api/sessions",
             max_age=int(LIFETIME.total_seconds()),
@@ -242,7 +249,11 @@ def finish(body: FinishRequest, request: Request, response: Response,
         if session is None:
             raise HTTPException(404, "There is no active session.")
         session.finish(body.state, now)
+        if body.state == State.CANCELED:
+            session.cloud_deletion_pending = request.app.state.qr_delivery.queue_cancellation(db, session.id)
         response.delete_cookie(COOKIE, path="/api/sessions", httponly=True, samesite="strict")
         result = session
     request.app.state.developer.refresh()
+    if body.state == State.CANCELED:
+        request.app.state.qr_delivery.wake.set()
     return result

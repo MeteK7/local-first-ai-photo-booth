@@ -34,6 +34,7 @@ class DeveloperMode:
         self.settings, self.sessions, self.clock = settings, sessions, clock
         self.lock = RLock()
         self.enabled = self.real_printing = False
+        self.drive_uploads = False
         self.expires_at = None
         self.boot_id = str(uuid4())
 
@@ -58,6 +59,7 @@ class DeveloperMode:
     def reset(self):
         with self.lock:
             self.enabled = self.real_printing = False
+            self.drive_uploads = False
             self.expires_at = None
             with self.sessions.begin() as db:
                 for session in db.scalars(select(BoothSession).where(BoothSession.is_test, BoothSession.state == State.ACTIVE)):
@@ -71,6 +73,7 @@ class DeveloperMode:
                 if self.real_printing:
                     self.audit("real_printing", False, "timeout")
                 self.enabled = self.real_printing = False
+                self.drive_uploads = False
                 self.expires_at = None
 
     def switch(self, enabled, real_printing=None):
@@ -83,6 +86,7 @@ class DeveloperMode:
                 if self.real_printing:
                     self.audit("real_printing", False, "mode_switch")
                 self.enabled, self.real_printing = enabled, False
+                self.drive_uploads = False
                 self.expires_at = self.clock() + timedelta(minutes=self.settings.developer_timeout_minutes) if enabled else None
             if real_printing is not None and real_printing != self.real_printing:
                 if not self.enabled:

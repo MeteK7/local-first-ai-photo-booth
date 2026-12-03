@@ -24,11 +24,15 @@ class Settings(BaseSettings):
     data_root: Path = ROOT / "data"
     frontend_dir: Path = ROOT / "frontend/dist/photo-booth/browser"
     camera_enabled: bool = True
+    camera_ffmpeg_path: str = "ffmpeg"
     time_sculpture_enabled: bool = False
     download_bind: IPv4Interface | None = None
     download_port: int = Field(default=8001, ge=1, le=65535)
     download_ttl_minutes: PositiveInt = 10
+    drive_client_file: Path | None = None
     printer_name: str | None = None
+    kiosk_enabled: bool = True
+    kiosk_admin_idle_minutes: int = Field(default=10, ge=1, le=120)
     gemini_api_key: SecretStr = Field(default=SecretStr(""), validation_alias=AliasChoices(
         "PHOTOBOOTH_GEMINI_API_KEY", "GEMINI_API_KEY"))
     ai_provider: Literal["auto", "mock", "gemini"] = "auto"

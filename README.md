@@ -1,6 +1,6 @@
 # Local Photo Booth
 
-The photo booth runs Angular, FastAPI and PostgreSQL on the booth computer. The Windows prototype connects to a physical Nikon D5600 through Windows Portable Devices and offers Single Photo and Multi-Photo Studio.
+The photo booth runs Angular, FastAPI and PostgreSQL on the booth computer. The Windows prototype connects to a physical Nikon D5600 through Windows Portable Devices, supports a Logitech HD Webcam C270 backup, and offers Single Photo and Multi-Photo Studio.
 
 Run the commands below from `C:\Projects\local-first-ai-photo-booth` in PowerShell. Use x64 Python 3.15. The project environment was verified with Python 3.15.2. The application requires a running local PostgreSQL server.
 
@@ -51,6 +51,12 @@ Pop-Location
 
 Open http://127.0.0.1:8000/ for the booth or http://127.0.0.1:8000/admin for administration. The admin command prompts for a distinct booth administrator password and saves its scrypt hash. Use `/api/health/live` to check the process and `/api/health/ready` to check schema and storage readiness.
 
+## Dedicated customer kiosk
+
+**Administration → Kiosk authorization** shows Locked / Unlocked and requires the existing administrator password to unlock maintenance controls. Administrator mode has a visible return-to-customer button on every screen and automatically relocks after 10 minutes without administrator input (configure `PHOTOBOOTH_KIOSK_ADMIN_IDLE_MINUTES`, 1–120). Locking returns to `/session`, revokes maintenance authorization and disables temporary developer testing. Customer sessions/photos are preserved. Refresh does not remove restrictions; a backend restart invalidates every maintenance grant. Unlock attempts are recorded without credentials in `data/kiosk-audit.jsonl`.
+
+**Actual desktop and browser lockdown requires Windows deployment.** Follow [Windows kiosk deployment](docs/deployment/windows-kiosk.md) for the dedicated restricted account, automatic backend startup, supplied Assigned Access XML, mandatory Edge policy installer, secure Windows maintenance/recovery workflow and physical-console acceptance checks. The application cannot certify OS policy enforcement, and web authentication does not grant Windows administrator rights. The deployment scripts are supplied for an operator to review and install on the booth; building/running the web app does not change Windows policies.
+
 ## Take a photo
 
 Use a charged battery and connect the D5600 directly to a Windows USB port using a data cable. Extend a retractable lens and set the camera’s mode dial to P, A, S, or M. Insert a writable SD card, select single-shot release and Large JPEG, and close other camera-control applications.
@@ -64,9 +70,21 @@ The D5600 saves each exposure on its SD card. The booth copies each original JPE
 
 For a camera-free booth check, set `PHOTOBOOTH_CAMERA_ENABLED=0` for the server process. See `docs/testing/stage2-d5600.md` for camera diagnostics and `docs/testing/multi-photo-studio.md` for Signature Strip verification.
 
+## Camera selection and backup
+
+Sign in to **Administration → Camera Settings** and choose **Auto**, **Nikon**, or **Logitech**. Auto is the default: it prioritizes the Nikon D5600 and retries preview or capture on the Logitech HD Webcam C270 if Nikon disconnects, is blocked by its setup, or fails an operation. Forced modes use only the selected device and show a connection/setup message when it is unavailable. The panel refreshes the active camera and status automatically.
+
+The selection is saved atomically in `data/camera-settings.json` (under `PHOTOBOOTH_DATA_ROOT` when overridden) and survives restarting the server. No database migration is needed. Changes apply between camera operations; an in-progress capture returns a busy response so it can finish before changing the selection. Brief Nikon busy states are preserved; a busy status lasting ten seconds triggers Auto fallback.
+
+The C270 uses a locally installed **FFmpeg with DirectShow support**, selected by its exact device name, so another webcam or virtual camera is not used accidentally. FFmpeg is already installed on the development workstation. On another booth, install it and add its `bin` folder to PATH, or set `PHOTOBOOTH_CAMERA_FFMPEG_PATH` to its full executable path and restart the server. Its [DirectShow input documentation](https://ffmpeg.org/ffmpeg-devices.html#dshow) describes device enumeration. Check Windows camera privacy permissions and close other apps using the C270. Both preview and capture use native **1280 × 720 JPEGs**; captures wait for a new frame. Customer storage, composition, downloads and printing use the existing paths. Nikon still uses its original autofocus, SD-card capture and full-resolution USB transfer.
+
+While using the backup, the booth checks Nikon again after about five seconds. These checks run in its separate worker, verify status and a live frame, and release the probe before promoting Nikon between requests. A stalled Nikon probe does not block Logitech preview or capture. Camera workers have bounded timeouts and restart after transport failures; the webcam stream stops when idle. A Windows job object also ends FFmpeg if its worker is forcibly terminated. See `docs/testing/camera-fallback.md` for verification.
+
 ## Use Creative Studio
 
 Take a **Single photo** and use **Classic** to choose **Portrait Atlas**, **Parallel Portrait**, **The Film Frame**, or **Classic Filter** in **Creative Studio**. The booth prepares these treatments locally in the background while showing the original, and preloads their finished previews for fast first selections. Opening a frame collection also prepares its designs, with the customer's selected design taking priority. Choose **Original** to return to the camera JPEG. The download and print controls apply to the version in the preview. See `docs/testing/creative-studio.md` for the local rendering and verification details.
+
+On desktop, the Classic editor places the independently scrollable frame catalog beside the selected photo in equal-width columns. The preview stays visible while browsing, with download, QR and print actions below it. Smaller screens stack the catalog above the preview and keep the catalog height bounded. Mouse, touch and keyboard scrolling use the same selection and preview behavior.
 
 ## Use AI photography
 
@@ -144,11 +162,17 @@ Set `PHOTOBOOTH_DOWNLOAD_BIND` in the project’s `.env` to the booth’s privat
 
 Set `PHOTOBOOTH_DOWNLOAD_TTL_MINUTES` to adjust expiry, or `PHOTOBOOTH_DOWNLOAD_PORT` to select the download port. See `docs/testing/stage4-qr.md` for verification details.
 
+## Google Drive QR downloads
+
+Use **Administration → QR download → Google Drive** to deliver selected photos over the customer's own internet connection. The booth uploads only after the customer reads the sharing notice and chooses **Create QR**. The dedicated Drive folder stays private; individual photos are shared by link with Viewer access. Drive mode stops the LAN download listener and never falls back to it.
+
+With the booth stopped, install the updated locked Python dependencies and apply migration `20261203_16`, then rebuild Angular and restart. Existing LAN mode is preserved by the migration. Complete the dedicated account's Desktop OAuth setup before selecting Drive for customer use; no domain or public callback server is required. See [Google Drive setup and verification](docs/testing/google-drive-qr.md) for the exact steps, manual retention controls, cancellation retries, service limits and outstanding physical-phone checks.
+
 ## Print a result
 
 Choose **Print** below the original, Multi-Photo Studio composition, or selected Creative Studio treatment. The booth sends one copy of the selected version to the local Windows printer and shows the job status. A retry appears when the booth can confirm the job failed before it was submitted. If Windows reports an uncertain result, check the output tray or the Windows queue.
 
-Set `PHOTOBOOTH_PRINTER_NAME` in the project’s `.env` to the installed Windows queue name and restart the booth. The Epson L3356 uses `EPSON L3350 Series` on the test workstation. Signature Strip uses a 2 × 6 in. target for vertical and 6 × 2 in. for horizontal. Grid and the Creative Collection use 6 × 4 in. The booth fits the target within the queue’s configured paper. See `docs/testing/multi-photo-studio.md` for the layout checks.
+Set `PHOTOBOOTH_PRINTER_NAME` in the project’s `.env` to the installed Windows queue name and restart the booth. The Epson L3356 uses `EPSON L3350 Series` on the test workstation. Load **4R photo paper (102 × 152 mm, sold as 10 × 15 cm / 4 × 6 in.)**. Every job selects the driver’s matching paper size, regardless of the queue’s Letter/A4 default, and fits the complete image inside its printable area without cropping or stretching. The driver’s unprintable margins leave a small border. A driver without this paper size is rejected before submission. Signature Strip uses a 2 × 6 in. target for vertical and 6 × 2 in. for horizontal, centered on the same 4R sheet. Grid and the Creative Collection use 6 × 4 in. See `docs/testing/stage5-printing.md` for the paper-size regression and `docs/testing/multi-photo-studio.md` for the layout checks.
 
 ## Language
 

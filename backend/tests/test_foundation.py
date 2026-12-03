@@ -85,13 +85,26 @@ def test_admin_requires_login_and_logout_revokes_cookie(settings):
         db.add(AdminUser(username=username, password_hash=hash_password(password)))
     with TestClient(app, base_url=BASE) as client:
         assert client.get("/api/admin/overview").status_code == 401
+        assert client.get("/api/admin/camera/settings").status_code == 401
+        assert client.put("/api/admin/camera/settings", json={"mode": "logitech"}, headers=HEADERS).status_code == 401
         login = client.post("/api/admin/login", json={"username": username, "password": password}, headers=HEADERS)
         assert login.status_code == 200
         token = client.cookies.get("booth_admin")
         assert client.get("/api/admin/overview").json()["username"] == username
+        assert client.get("/api/admin/camera/settings").json()["mode"] == "auto"
+        assert client.put("/api/admin/camera/settings", json={"mode": "unknown"}, headers=HEADERS).status_code == 422
+        assert client.put("/api/admin/camera/settings", json={}, headers=HEADERS).status_code == 422
+        assert client.put("/api/admin/camera/settings", json={"mode": "logitech"}).status_code == 403
+        selected = client.put("/api/admin/camera/settings", json={"mode": "logitech"}, headers=HEADERS)
+        assert selected.status_code == 200
+        assert selected.json()["mode"] == "logitech"
         assert client.post("/api/admin/logout", headers=HEADERS).status_code == 204
         client.cookies.set("booth_admin", token, path="/api/admin")
         assert client.get("/api/admin/overview").status_code == 401
+        assert client.get("/api/admin/camera/settings").status_code == 401
+        assert client.put("/api/admin/camera/settings", json={"mode": "nikon"}, headers=HEADERS).status_code == 401
+    with TestClient(create_app(settings), base_url=BASE) as restarted:
+        assert restarted.app.state.camera.mode == "logitech"
 
 
 def test_photo_files_are_scoped_to_the_active_session(settings):
