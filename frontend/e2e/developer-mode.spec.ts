@@ -11,6 +11,7 @@ for (const source of ['sample', 'previous', 'imported']) {
     let chosen = false;
     await page.route('**/api/**', async route => {
       const request = route.request(), path = new URL(request.url()).pathname;
+      if (path === '/api/admin/kiosk/status') return route.fulfill({ json: { enabled: true, locked: true, idle_minutes: 10, expires_at: null, os_enforcement: 'deployment_required' } });
       const json = (body: unknown) => route.fulfill({ json: body });
       const photo = { id: 'selected-test-photo', width: 1200, height: 1800, source };
       if (path === '/api/developer/status') return json({ enabled: true, mode: 'simulate' });
@@ -64,7 +65,10 @@ test('Administration requires sign-in before showing the temporary test controls
     const request = route.request(), path = new URL(request.url()).pathname;
     const json = (body: unknown) => route.fulfill({ json: body });
     if (path === '/api/developer/status') return json({ enabled, mode: 'simulate' });
-    if (path === '/api/admin/login') { signedIn = true; return json({}); }
+    if (path === '/api/admin/kiosk/unlock') { signedIn = true; return json({}); }
+    if (path === '/api/admin/kiosk/status') return json({ enabled: true, locked: !signedIn, idle_minutes: 10,
+      expires_at: signedIn ? new Date(Date.now() + 600000).toISOString() : null, os_enforcement: 'deployment_required' });
+    if (path === '/api/admin/kiosk/activity') return route.fulfill({ status: 204 });
     if (path === '/api/admin/overview') return signedIn ? json({ username: 'test-operator', database: 'ready', storage: 'local', camera: 'unavailable', sessions: [] }) : route.fulfill({ status: 401, json: {} });
     if (path === '/api/admin/developer' && signedIn) {
       if (request.method() === 'PUT') { const body = request.postDataJSON(); switches.push(body); enabled = body.enabled; }
@@ -75,9 +79,10 @@ test('Administration requires sign-in before showing the temporary test controls
   });
   await page.goto('/admin');
   await expect(page.locator('app-developer-settings')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Unlock Kiosk', exact: true }).click();
   await page.getByLabel('Username', { exact: true }).fill('test-operator');
   await page.getByLabel('Password', { exact: true }).fill('local-test-only-password');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock Kiosk', exact: true }).click();
   const panel = page.locator('app-developer-settings');
   await expect(panel).toBeVisible();
   await expect(panel.locator('input[type=checkbox]').nth(1)).not.toBeChecked();

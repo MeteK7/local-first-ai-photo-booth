@@ -1,18 +1,22 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { Api, message, Overview } from '../shared/api';
 import { I18n, UiMessage } from '../shared/i18n';
 import { DeveloperSettings } from './developer-settings';
+import { CameraSettings } from './camera-settings';
+import { QRDownloads } from './qr-downloads';
+import { KioskControls } from './kiosk-controls';
+import { KioskState } from '../shared/kiosk-state';
 
 @Component({
   selector: 'app-admin',
-  imports: [FormsModule, DeveloperSettings],
+  imports: [DeveloperSettings, CameraSettings, QRDownloads, KioskControls],
   template: `
     <section class="panel">
       <div class="section-header"><h1>{{ i18n.text('common.admin') }}</h1>
         @if (overview()) { <button type="button" class="secondary" (click)="logout()" [disabled]="busy()">{{ i18n.text('admin.signOut') }}</button> }
       </div>
+      <app-kiosk-controls (unlocked)="ngOnInit()" />
       @if (loading()) { <p role="status">{{ i18n.text('admin.checking') }}</p> }
       @else if (overview(); as data) {
         <dl class="status-grid">
@@ -21,6 +25,8 @@ import { DeveloperSettings } from './developer-settings';
           <div><dt>{{ i18n.text('admin.signedIn') }}</dt><dd>{{ data.username }}</dd></div>
         </dl>
         <h2>{{ i18n.text('admin.storage') }}</h2><p class="storage">{{ data.storage }}</p>
+        <app-camera-settings />
+        @defer (on immediate) { <app-qr-downloads /> }
         @defer (on immediate) { <app-developer-settings /> }
         <h2>{{ i18n.text('admin.recent') }}</h2>
         @if (data.sessions.length) {
@@ -34,15 +40,7 @@ import { DeveloperSettings } from './developer-settings';
           </table></div>
         } @else { <p>{{ i18n.text('admin.noSessions') }}</p> }
       } @else {
-        <form class="login" (ngSubmit)="login()">
-          <label for="username">{{ i18n.text('admin.username') }}</label>
-          <input id="username" name="username" autocomplete="username" [(ngModel)]="username" required maxlength="64">
-          <label for="password">{{ i18n.text('admin.password') }}</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" [(ngModel)]="password" required maxlength="256">
-          <button class="primary" type="submit" [disabled]="busy() || !username || !password">
-            {{ i18n.text(busy() ? 'admin.signingIn' : 'admin.signIn') }}
-          </button>
-        </form>
+        <p>{{ i18n.text('kiosk.authenticate') }}</p>
       }
       @if (error(); as errors) { <p class="error" role="alert">{{ i18n.notices(errors) }}</p> }
     </section>
@@ -51,12 +49,11 @@ import { DeveloperSettings } from './developer-settings';
 export class Admin implements OnInit {
   protected readonly i18n = inject(I18n);
   private readonly api = inject(Api);
+  private readonly kiosk = inject(KioskState);
   readonly overview = signal<Overview | null>(null);
   readonly error = signal<UiMessage[] | null>(null);
   readonly loading = signal(true);
   readonly busy = signal(false);
-  username = '';
-  password = '';
 
   async ngOnInit(): Promise<void> {
     try {
@@ -70,27 +67,12 @@ export class Admin implements OnInit {
     }
   }
 
-  async login(): Promise<void> {
-    if (this.busy()) return;
-    this.busy.set(true);
-    this.error.set(null);
-    try {
-      await this.api.login(this.username, this.password);
-      this.overview.set(await this.api.overview());
-    } catch (error) {
-      this.error.set(message(error, 'messages.loginFailed'));
-    } finally {
-      this.password = '';
-      this.busy.set(false);
-    }
-  }
-
   async logout(): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.api.logout();
+      await this.kiosk.lock();
       this.overview.set(null);
     } catch (error) {
       this.error.set(message(error, 'messages.logoutFailed'));

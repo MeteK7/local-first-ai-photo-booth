@@ -21,6 +21,7 @@ async function mockBooth(page: Page, holdPreview = false, catalogOptions: Record
   });
   await page.route('**/api/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
+    if (path === '/api/admin/kiosk/status') return route.fulfill({ json: { enabled: true, locked: true, idle_minutes: 10, expires_at: null, os_enforcement: 'deployment_required' } });
     const json = (value: unknown) => route.fulfill({ json: value });
     if (path === '/api/developer/status') return json({ enabled: Boolean(catalogOptions['test_mode']), pending_off: false, expires_at: null, mode: 'simulate' });
     if (path === '/api/sessions/current') return json({ id: 'mock-session', state: 'active', experience: 'single', is_test: Boolean(catalogOptions['test_mode']) });
@@ -53,6 +54,7 @@ async function mockBooth(page: Page, holdPreview = false, catalogOptions: Record
       deliveries.push({ kind: 'print', body: request.postDataJSON() });
       return json({ id: 'mock-print', state: 'failed', messages: [{ key: 'messages.printRequest' }] });
     }
+    if (path === photos + '/phone-links/settings') return json({ provider: 'local', available: true, test_uploads_allowed: true });
     if (path === photos + '/phone-links') {
       deliveries.push({ kind: 'qr', body: request.postDataJSON() });
       return json({ url: 'http://127.0.0.1/download/mock', qr_image: 'data:image/jpeg;base64,' + sample.toString('base64'), expires_at: new Date(Date.now() + 60_000).toISOString() });

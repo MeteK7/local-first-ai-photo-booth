@@ -40,6 +40,7 @@ for (const screen of [
     });
     await page.route('**/api/**', async route => {
       const path = new URL(route.request().url()).pathname;
+      if (path === '/api/admin/kiosk/status') return route.fulfill({ json: { enabled: true, locked: true, idle_minutes: 10, expires_at: null, os_enforcement: 'deployment_required' } });
       if (path === '/api/developer/status') return route.fulfill({ json: { enabled: false, mode: 'simulate' } });
       if (path === '/api/sessions/current') return route.fulfill({ json: null });
       if (path === '/api/sessions/multi-photo-studio') return route.fulfill({ json: catalog });

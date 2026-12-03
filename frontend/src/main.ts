@@ -11,12 +11,21 @@ import { SessionPage } from './app/customer/session';
 import { Welcome } from './app/customer/welcome';
 import { I18n, languages } from './app/shared/i18n';
 import { DeveloperState, TestModeBadge } from './app/shared/developer-state';
+import { KioskState } from './app/shared/kiosk-state';
 
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet, RouterLink, TestModeBadge],
   template: `
     <app-test-mode-badge [enabled]="developer.status().enabled" [source]="developer.source()" />
+    @if (kiosk.status()?.locked === false) {
+      <aside class="kiosk-maintenance" role="status">
+        <strong>{{ i18n.text('kiosk.unlocked') }}</strong>
+        <a routerLink="/admin">{{ i18n.text('common.admin') }}</a>
+        <button type="button" class="primary" (click)="returnToCustomer()">{{ i18n.text('kiosk.lock') }}</button>
+        @if (lockFailed) { <span role="alert">{{ i18n.text('kiosk.lockFailed') }}</span> }
+      </aside>
+    }
     <header class="site-header">
       <a class="brand" routerLink="/">
         <span class="brand-mark" aria-hidden="true"></span>{{ i18n.text('common.brandHeading') }}
@@ -38,8 +47,16 @@ class App {
   protected readonly i18n = inject(I18n);
   protected readonly languages = languages;
   protected readonly developer = inject(DeveloperState);
+  protected readonly kiosk = inject(KioskState);
+  protected lockFailed = false;
+
+  protected async returnToCustomer(): Promise<void> {
+    this.lockFailed = false;
+    try { await this.kiosk.lock(); } catch { this.lockFailed = true; }
+  }
 
   constructor() {
+    this.kiosk.start();
     void this.developer.refresh();
     const developerTimer = setInterval(() => void this.developer.refresh(), 5000);
     inject(DestroyRef).onDestroy(() => clearInterval(developerTimer));

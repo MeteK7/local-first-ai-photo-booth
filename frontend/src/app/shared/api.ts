@@ -5,6 +5,8 @@ import { I18n, isUiMessage, legacyKey, UiMessage } from './i18n';
 
 export interface Session {
   is_test?: boolean;
+  cloud_deletion_pending?: boolean;
+  qr_provider?: QRMode;
   id: string;
   state: 'active' | 'completed' | 'canceled';
   experience: Experience;
@@ -123,6 +125,8 @@ export interface Overview {
   sessions: Session[];
 }
 
+export type CameraMode = 'auto' | 'nikon' | 'logitech';
+
 export interface CameraStatus {
   state: 'unavailable' | 'ready' | 'busy' | 'blocked';
   model?: string;
@@ -131,6 +135,8 @@ export interface CameraStatus {
   capture: boolean;
   detail?: string;
   messages?: UiMessage[];
+  mode?: CameraMode;
+  active_camera?: 'nikon' | 'logitech' | null;
 }
 
 export interface PhotoFile {
@@ -153,7 +159,30 @@ export interface Composition extends PhotoFile {
 export interface PhoneLink {
   url: string;
   qr_image: string;
-  expires_at: string;
+  expires_at: string | null;
+  provider?: QRMode;
+}
+
+export type QRMode = 'local' | 'google-drive';
+export interface PhoneSettings { provider: QRMode; available: boolean; test_uploads_allowed: boolean; }
+export interface DriveConnection {
+  state: 'not-configured' | 'not-authorized' | 'authorizing' | 'authorized' | 'error';
+  account: string | null; error: string | null; checked_at: string | null; authorization_url: string | null;
+}
+export interface QRSettings {
+  mode: QRMode; changed_at: string | null; active_session: boolean; allow_test_uploads: boolean;
+  developer_enabled: boolean; pending_cancellations: number; connection: DriveConnection;
+}
+export interface CloudPhoto {
+  id: string; session_id: string; kind: PhotoResultKind; uploaded_at: string | null; created_at: string;
+  age_days: number; byte_size: number; upload_status: string; cloud_state: string; sharing_status: string;
+  desired_access: string; last_sync_at: string | null; restricted_at: string | null; deleted_at: string | null;
+  outside_folder: boolean; is_test: boolean; local_exists: boolean; last_error: string | null;
+}
+export interface CloudPhotoPage { items: CloudPhoto[]; total: number; page: number; page_size: number; }
+export type CloudAction = 'restrict' | 'delete' | 'refresh';
+export interface QRBatch {
+  id: string; action: CloudAction; count: number; processed: number; succeeded: number; failed: number; done: boolean;
 }
 
 export interface PrintJob {
@@ -263,6 +292,10 @@ export class Api {
     return firstValueFrom(this.http.post<Session>('/api/sessions/current/finish', { state }));
   }
   camera() { return firstValueFrom(this.http.get<CameraStatus>('/api/camera/status')); }
+  cameraSettings() { return firstValueFrom(this.http.get<CameraStatus>('/api/admin/camera/settings')); }
+  setCameraMode(mode: CameraMode) {
+    return firstValueFrom(this.http.put<CameraStatus>('/api/admin/camera/settings', { mode }));
+  }
   liveView() { return firstValueFrom(this.http.get(`${photos}/live-view`, { responseType: 'blob' })); }
   latestPhoto() { return firstValueFrom(this.http.get<Photo | null>(`${photos}/latest`)); }
   capture(requestId: string, slot?: number) {
@@ -272,9 +305,12 @@ export class Api {
   composeFilmstrip() {
     return firstValueFrom(this.http.post<Composition>(`${photos}/filmstrip`, { locale: this.i18n.locale() }));
   }
-  createPhoneLink(assetId: string, kind: PhotoResultKind) {
+  phoneSettings() {
+    return firstValueFrom(this.http.get<PhoneSettings>(`${photos}/phone-links/settings`));
+  }
+  createPhoneLink(assetId: string, kind: PhotoResultKind, driveConsent = false) {
     return firstValueFrom(this.http.post<PhoneLink>(`${photos}/phone-links`, {
-      asset_id: assetId, kind,
+      asset_id: assetId, kind, ...(driveConsent ? { drive_consent: true } : {}),
     }));
   }
   printStatus(assetId: string, kind: PhotoResultKind) {

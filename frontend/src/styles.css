@@ -522,3 +522,6 @@ body:has(:is(app-ai-entry, app-ai-lookbook, .ai-results-screen)) .quiet-link { f
   .session:has(.ai-results-screen) .session-end { grid-template-columns: minmax(0, 1fr); }
   .session:has(.ai-results-screen) .session-end-actions { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Maintenance status remains visible on every application route. */
+.kiosk-maintenance { position: sticky; top: 0; z-index: 1100; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; padding: 12px 20px; background: #ffe0a3; color: #30240f; border-bottom: 3px solid #80602c; }
+.kiosk-maintenance a { color: inherit; text-decoration: underline; }

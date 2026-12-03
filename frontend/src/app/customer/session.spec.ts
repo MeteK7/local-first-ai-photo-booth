@@ -101,6 +101,8 @@ describe('Session page', () => {
     const phoneButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find(button => button.textContent?.includes('Download on phone'))!;
     phoneButton.click();
+    http.expectOne('/api/sessions/current/photos/phone-links/settings').flush({ provider: 'local', available: true, test_uploads_allowed: true });
+    await Promise.resolve();
     const phoneLink = http.expectOne('/api/sessions/current/photos/phone-links');
     expect(phoneLink.request.method).toBe('POST');
     expect(phoneLink.request.body).toEqual({ asset_id: 'saved-photo', kind: 'original' });

@@ -103,7 +103,7 @@ import { DeveloperState } from '../shared/developer-state';
                     (click)="backToExperiences()">{{ i18n.text('ai.lookbook.experiences') }}</button>
           }
           @if (photo()) {
-            <p class="session-end-note">{{ i18n.text('session.endNote') }}</p>
+            <p class="session-end-note">{{ i18n.text(active()?.qr_provider === 'google-drive' ? 'qr.sessionEndNote' : 'session.endNote') }}</p>
           }
           <div class="session-end-actions" role="group" [attr.aria-label]="i18n.text('session.endActions')">
             <button type="button" class="secondary session-cancel" [disabled]="busy() || sharing() || printing()"
@@ -113,6 +113,7 @@ import { DeveloperState } from '../shared/developer-state';
           </div>
         </footer>
       } @else {
+        @if (cancellationPending()) { <p role="status">{{ i18n.text('qr.cancellationPending') }}</p> }
         <p>{{ i18n.text(error() ? 'session.statusError' : 'messages.noSession') }}</p>
         <a class="secondary" routerLink="/">{{ i18n.text('common.back') }}</a>
       }
@@ -129,6 +130,7 @@ export class SessionPage implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal<UiMessage[] | null>(null);
+  readonly cancellationPending = signal(false);
   readonly cameraCaption = signal<UiMessage[]>([{ key: 'session.checkingCamera' }]);
   readonly camera = signal<CameraStatus | null>(null);
   readonly frameUrl = signal<string | null>(null);
@@ -347,8 +349,9 @@ export class SessionPage implements OnInit, OnDestroy {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.api.finish(state);
+      const result = await this.api.finish(state);
       this.active.set(null);
+      if (result.cloud_deletion_pending) { this.cancellationPending.set(true); return; }
       await this.router.navigateByUrl('/');
     } catch (error) {
       this.error.set(message(error, 'messages.finishFailed'));

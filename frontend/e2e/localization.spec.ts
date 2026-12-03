@@ -23,8 +23,8 @@ test('switches the live kiosk in place and keeps admin and customer preferences 
   await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
   await expect(page.getByRole('heading', { name: 'Oturumunuz' })).toBeVisible();
   await expect(page.getByText('Kamera kullanılamıyor', { exact: true })).toBeVisible();
-  // Language changes permit the existing camera and read-only developer-status polling only.
-  expect(requests.every(url => ['/api/camera/status', '/api/developer/status'].includes(new URL(url).pathname))).toBe(true);
+  // Language changes permit read-only status polling without mutating the session.
+  expect(requests.every(url => ['/api/camera/status', '/api/developer/status', '/api/admin/kiosk/status'].includes(new URL(url).pathname))).toBe(true);
   page.off('request', track);
   const current = await page.request.get('/api/sessions/current').then(response => response.json());
   expect(current.id).toBe(initial.id);
@@ -37,16 +37,18 @@ test('switches the live kiosk in place and keeps admin and customer preferences 
   await expect(page.getByRole('button', { name: 'Türkçe' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.getByRole('link', { name: 'Yönetim' }).click();
+  await page.getByRole('button', { name: 'Unlock Kiosk', exact: true }).click();
   await expect(page.getByLabel('Username')).toBeVisible();
   await page.getByLabel('Username').fill('localization-invalid-fixture');
   await page.getByLabel('Password').fill('invalid-fixture-password');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock Kiosk', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('The username or password is incorrect.');
   await page.getByRole('button', { name: 'Türkçe' }).click();
   await expect(page.getByLabel('Kullanıcı adı')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveText('Kullanıcı adı veya parola yanlış.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.reload();
+  await page.getByRole('button', { name: 'Kiosk Kilidini Aç', exact: true }).click();
   await expect(page.getByLabel('Kullanıcı adı')).toBeVisible();
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.getByLabel('Username')).toBeVisible();

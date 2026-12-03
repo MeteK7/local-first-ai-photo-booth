@@ -208,6 +208,8 @@ describe('AI photography additional path', () => {
     print.flush({ id: 'print', state: 'failed', detail: 'No printer' });
     await fixture.whenStable(); fixture.detectChanges();
     buttons().find(button => button.textContent?.includes('Download on phone'))!.click();
+    http.expectOne(`${base}/phone-links/settings`).flush({ provider: 'local', available: true, test_uploads_allowed: true });
+    await Promise.resolve();
     const qr = http.expectOne(`${base}/phone-links`);
     expect(qr.request.body).toEqual({ asset_id: 'saved-ai', kind: 'effect' });
     qr.flush({ url: 'http://192.168.1.2:8001/d/saved', qr_image: 'data:image/png;base64,aW1n', expires_at: new Date().toISOString() });
