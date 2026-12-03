@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AssignedAccessConfiguration xmlns="http://schemas.microsoft.com/AssignedAccess/2017/config"
+                             xmlns:rs5="http://schemas.microsoft.com/AssignedAccess/201810/config"
+                             xmlns:v4="http://schemas.microsoft.com/AssignedAccess/2021/config">
+  <Profiles>
+    <Profile Id="{F1E52882-89D1-4D73-BE2E-24A5D62C77C5}">
+      <KioskModeApp v4:ClassicAppPath="%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+                    v4:ClassicAppArguments="--kiosk http://127.0.0.1:8000/session --edge-kiosk-type=fullscreen --no-first-run --kiosk-idle-timeout-minutes=0" />
+    </Profile>
+  </Profiles>
+  <Configs>
+    <Config>
+      <AutoLogonAccount rs5:DisplayName="Photo Booth Customer" />
+      <DefaultProfile Id="{F1E52882-89D1-4D73-BE2E-24A5D62C77C5}" />
+    </Config>
+  </Configs>
+</AssignedAccessConfiguration>

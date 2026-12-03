@@ -1,0 +1,32 @@
+{
+  "dword": {
+    "DeveloperToolsAvailability": 2,
+    "RemoteDebuggingAllowed": 0,
+    "BrowserSignin": 0,
+    "BrowserAddProfileEnabled": 0,
+    "BrowserGuestModeEnabled": 0,
+    "PasswordManagerEnabled": 0,
+    "AutofillAddressEnabled": 0,
+    "AutofillCreditCardEnabled": 0,
+    "AllowFileSelectionDialogs": 0,
+    "PromptForDownloadLocation": 0,
+    "DownloadRestrictions": 1,
+    "DeleteDownloadsOnExit": 1,
+    "PrintingEnabled": 0,
+    "StartupBoostEnabled": 0,
+    "BackgroundModeEnabled": 0
+  },
+  "string": {
+    "DownloadDirectory": "${local_app_data}\\Microsoft\\Edge\\KioskDownloads",
+    "ConfigureKeyboardShortcuts": "{\"disabled\":[\"back\",\"forward\",\"home\",\"refresh\",\"refresh_bypassing_cache\",\"new_tab\",\"new_window\",\"new_inprivate_window\",\"duplicate_tab\",\"reopen_tab\",\"close_tab\",\"close_window\",\"fullscreen\",\"focus_address_bar\",\"focus_search\",\"focus_settings_and_more\",\"settings_and_more_menu\",\"open_file\",\"save_page\",\"downloads\",\"history\",\"favorites\",\"favorite_this_tab\",\"favorite_all_tabs\",\"show_favorites_bar_toggle\",\"find\",\"caret_browsing_toggle\",\"help_page\",\"profile\",\"paste_and_go\",\"print\",\"system_print\",\"task_manager\",\"dev_tools\",\"dev_tools_console\",\"dev_tools_elements\",\"dev_tools_toggle\",\"view_source\",\"web_capture\",\"web_select\",\"send_feedback\",\"clear_browsing_data\"]}"
+  },
+  "list": {
+    "URLBlocklist": ["*", "file://*", "view-source:*", "edge://*", "chrome://*"],
+    "URLAllowlist": ["http://127.0.0.1:8000/"],
+    "DeveloperToolsAvailabilityAllowlist": [],
+    "DeveloperToolsAvailabilityBlocklist": ["*"],
+    "ExtensionInstallBlocklist": ["*"],
+    "AutoOpenFileTypes": [],
+    "AutoOpenAllowedForURLs": []
+  }
+}
