@@ -13,7 +13,9 @@ import { AILookbook } from './ai-lookbook';
   imports: [CreativeStudio, PhoneDownloadAction, PhotoPrintAction, AIColourRoom, AIEntry, AILookbook],
   styleUrl: './ai-photography.css',
   template: `
+    <app-creative-studio [photo]="photo()" [sessionBusy]="sessionBusy()" [hidden]="mode() !== 'classic'">
     @if (mode() === 'classic') {
+    <div class="studio-experience-controls">
     <nav class="actions ai-preview" [attr.aria-label]="i18n.text('ai.choice')">
       <button class="secondary" [disabled]="locked()" (click)="choose()">{{ i18n.text('ai.choice') }}</button>
       <button class="secondary" [attr.aria-pressed]="mode() === 'classic'" [disabled]="locked()"
@@ -25,8 +27,9 @@ import { AILookbook } from './ai-lookbook';
       <p role="status">{{ i18n.text(unavailableKey() ?? 'ai.status.unavailable') }}</p>
       <button class="secondary" [disabled]="checking()" (click)="refresh()">{{ i18n.text('ai.check') }}</button>
     }
+    </div>
     }
-    <app-creative-studio [photo]="photo()" [sessionBusy]="sessionBusy()" [hidden]="mode() !== 'classic'" />
+    </app-creative-studio>
     @if (mode() === 'choice' || mode() === 'consent') {
       <app-ai-entry [screen]="mode() === 'choice' ? 'choice' : 'consent'"
         [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [catalog]="catalog()"
@@ -41,7 +44,7 @@ import { AILookbook } from './ai-lookbook';
       <app-ai-lookbook [catalog]="catalog()" [themeId]="themeId()" [format]="format()" [year]="year()"
         [originalUrl]="api.photoUrl(photo(), 'preview', 'single')" [landscape]="photo().width >= photo().height"
         [locked]="locked()" [busy]="pending() || sending()" [checking]="checking()" [canGenerate]="canGenerate()" [photoSource]="photo().source"
-        [hasResults]="results().length > 0" [unavailableKey]="unavailableKey()" [timedOut]="timedOut()"
+        [hasResults]="results().length > 0" [savedPreviews]="savedPreviews()" [unavailableKey]="unavailableKey()" [timedOut]="timedOut()"
         [problem]="lookbookProblem()" (themeChange)="themeId.set($event)" (formatChange)="format.set($event)" (yearChange)="year.set($event)"
         (create)="generate()" (refresh)="refresh()"
         (results)="galleryRequested.set(false)" />
@@ -62,7 +65,7 @@ import { AILookbook } from './ai-lookbook';
           </div>
           <div class="results-next-actions">
             <div class="next-action">
-              <button type="button" class="primary create-another" [disabled]="!canGenerate()" (click)="openLookbook()">
+              <button type="button" class="primary create-another" [disabled]="!canChooseTheme()" (click)="openLookbook()">
                 <span>{{ i18n.text('ai.gallery.create') }}</span><span aria-hidden="true">→</span>
               </button>
               <p>{{ i18n.text(catalog()?.test_unlimited ? 'developer.testAllowance' : catalog()?.test_mode === 'live' ? 'developer.liveRemaining' : 'ai.gallery.createHint', { count: catalog()?.remaining ?? 0 }) }}</p>
@@ -160,6 +163,7 @@ export class AIPhotography implements OnInit, OnDestroy {
   private readonly presentationId = signal<string | null>(null);
   readonly presentationJob = computed(() => this.jobs().find(job => job.id === this.presentationId()));
   readonly results = computed(() => this.jobs().filter(job => job.state === 'completed'));
+  readonly savedPreviews = computed(() => this.results().slice(-3).map(job => ({ id: job.id, src: this.api.aiUrl(job.id, 'preview') })));
   readonly galleryRequested = signal(false);
   readonly showLookbook = computed(() => this.mode() === 'themes' && (!this.results().length || this.galleryRequested()));
   readonly selected = computed(() => this.results().find(job => job.id === this.selectedId()));
@@ -182,10 +186,11 @@ export class AIPhotography implements OnInit, OnDestroy {
     return catalog.themes.length ? null : 'ai.entry.noThemes';
   });
   readonly canOpen = computed(() => (!!this.catalog()?.enabled && !this.unavailableKey()) || this.jobs().length > 0);
-  readonly canGenerate = computed(() => this.consented() && !!this.catalog()?.themes.some(theme => theme.id === this.themeId()) && !!this.catalog()?.enabled
-    && this.validYear()
+  readonly canChooseTheme = computed(() => this.consented() && !!this.catalog()?.enabled && !!this.catalog()?.themes.length
     && (!!this.catalog()?.test_unlimited || ((this.catalog()?.remaining ?? 0) > 0 && (this.catalog()?.daily_remaining ?? 0) > 0))
     && !this.checking() && !this.pending() && !this.sending() && !this.locked());
+  readonly canGenerate = computed(() => this.canChooseTheme()
+    && !!this.catalog()?.themes.some(theme => theme.id === this.themeId()) && this.validYear());
   private readonly studio = viewChild(CreativeStudio);
   private readonly print = viewChild(PhotoPrintAction);
   private readonly phone = viewChild(PhoneDownloadAction);
@@ -219,7 +224,7 @@ export class AIPhotography implements OnInit, OnDestroy {
       this.catalogFailed.set(false);
       this.jobs.set(catalog.jobs);
       this.timedOut.set(false);
-      if (!catalog.themes.some(theme => theme.id === this.themeId())) this.themeId.set(catalog.themes[0]?.id ?? '');
+      if (!catalog.themes.some(theme => theme.id === this.themeId())) this.themeId.set('');
       if (!this.selectedId()) this.selectedId.set(this.results().at(-1)?.id ?? null);
       this.watch();
     } catch {
@@ -243,7 +248,7 @@ export class AIPhotography implements OnInit, OnDestroy {
   continue(): void {
     if (this.consented() && !this.locked()) { this.mode.set('themes'); this.presentPending(); }
   }
-  openLookbook(): void { if (this.canGenerate()) this.galleryRequested.set(true); }
+  openLookbook(): void { if (this.canChooseTheme()) this.galleryRequested.set(true); }
   thumbnailFailed(id: string): void { this.failedThumbnails.update(previous => new Set(previous).add(id)); }
   private presentPending(): void {
     this.presentationId.set(this.jobs().find(job => ['queued', 'processing'].includes(job.state))?.id ?? null);

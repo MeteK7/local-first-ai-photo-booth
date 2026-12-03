@@ -242,6 +242,7 @@ test('developer simulation uses customer consent, waiting, reveal and regenerati
   await expect(page.locator('.lookbook-original .test-mode-badge')).toBeVisible();
   await expect(page.locator('.lookbook-original .test-mode-badge')).toContainText('Sample photo');
   await page.locator('.lookbook-original button').first().click();
+  await page.getByRole('button', { name: 'Astronaut', exact: true }).click();
   await page.getByRole('button', { name: 'Create my AI photo', exact: true }).click();
   const room = page.locator('.colour-room');
   await expect(room).toBeVisible();
@@ -274,6 +275,7 @@ test('reveals only an available image and hands off to unchanged effect delivery
   const booth = await mockBooth(page, true);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/session'); await chooseAI(page);
+  await page.getByRole('button', { name: 'Astronaut', exact: true }).click();
   await page.getByRole('button', { name: 'Create my AI photo', exact: true }).click();
   const room = page.locator('.colour-room');
   await expect(room).toBeVisible();
@@ -320,6 +322,7 @@ test('reveals only an available image and hands off to unchanged effect delivery
 test('returns to Classic without cancelling, restores the elapsed wait and recovers from refusal', async ({ page }) => {
   const booth = await mockBooth(page);
   await page.goto('/session'); await chooseAI(page);
+  await page.getByRole('button', { name: 'Astronaut', exact: true }).click();
   await page.getByRole('button', { name: 'Create my AI photo', exact: true }).click();
   await expect(page.locator('.colour-room')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -352,6 +355,28 @@ const lookbookThemes = [
   { id: 'tiny-world', names: { en: 'Giant in a tiny world', tr: 'Minik bir dünyada dev' } },
 ].map(theme => ({ ...theme, thumbnail: '/api/mock-theme.svg' }));
 
+test('keeps Time Machine first without selecting a theme until the guest chooses', async ({ page }) => {
+  const booth = await mockBooth(page, false, { themes: [
+    { id: 'time-machine', names: { en: 'Time Machine', tr: 'Zaman Makinesi' }, thumbnail: '/api/mock-theme.svg',
+      year_selection: { min: 1920, max: 2026, default: 1970 } },
+    ...lookbookThemes,
+  ] });
+  await page.goto('/session'); await chooseAI(page);
+  const gallery = page.locator('app-ai-lookbook');
+  await expect(gallery.locator('.theme-card').first()).toHaveAttribute('aria-label', 'Time Machine');
+  await expect(gallery.locator('.theme-card[aria-pressed="true"]')).toHaveCount(0);
+  await expect(gallery.locator('.create-action')).toBeDisabled();
+  await expect(gallery.getByRole('slider')).toHaveCount(0);
+  await gallery.getByRole('button', { name: 'Time Machine', exact: true }).click();
+  await expect(gallery.getByRole('slider')).toHaveValue('1970');
+  await expect(gallery.locator('.create-action')).toBeEnabled();
+  expect(booth.generations).toHaveLength(0);
+  await page.reload(); await chooseAI(page);
+  await expect(gallery.locator('.theme-card[aria-pressed="true"]')).toHaveCount(0);
+  await expect(gallery.locator('.create-action')).toBeDisabled();
+  expect(booth.generations).toHaveLength(0); expect(booth.unexpected).toEqual([]);
+});
+
 for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }, { width: 1366, height: 768 }]) {
   for (const language of ['en', 'tr']) {
     test(`Lookbook fits ${size.width}×${size.height} ${language}, selects without uploading and keeps the original reachable`, async ({ page }, testInfo) => {
@@ -376,7 +401,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }
         select: (() => { const r = document.querySelector('app-ai-lookbook select')!.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })(),
         create: (() => { const r = document.querySelector('app-ai-lookbook .create-action')!.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })(),
         original: document.querySelector('app-ai-lookbook .customer-ticket img')!.getBoundingClientRect().width,
-        examples: Array.from(document.querySelectorAll('app-ai-lookbook .theme-photo img')).map(image => ({ fit: getComputedStyle(image).objectFit, height: image.getBoundingClientRect().height })),
+        examples: Array.from(document.querySelectorAll('app-ai-lookbook .theme-photo img')).map(image => ({ fit: getComputedStyle(image).objectFit, portraitCrop: image.classList.contains('red-carpet-portrait'), height: image.getBoundingClientRect().height })),
         controls: Array.from(document.querySelectorAll('app-ai-lookbook button,app-ai-lookbook select,.session-end button')).filter(e => e.checkVisibility()).map(e => { const r = e.getBoundingClientRect(); return { height: r.height, bottom: r.bottom, right: r.right, width: e.clientWidth, scrollWidth: e.scrollWidth }; }),
       }));
       expect(layout.width).toBe(size.width); expect(layout.height).toBeLessThanOrEqual(size.height + 1);
@@ -391,7 +416,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }
       expect(Math.abs(layout.select.top - layout.create.top)).toBeLessThanOrEqual(1);
       expect(Math.abs(layout.select.bottom - layout.create.bottom)).toBeLessThanOrEqual(1);
       expect(layout.original).toBeGreaterThanOrEqual(128);
-      for (const example of layout.examples) { expect(example.fit).toBe('contain'); expect(example.height).toBeGreaterThan(120); }
+      for (const example of layout.examples) { expect(example.fit).toBe(example.portraitCrop ? 'cover' : 'contain'); expect(example.height).toBeGreaterThan(120); }
       await expect(gallery.locator('.customer-ticket small')).toHaveText(language === 'en' ? 'YOUR ORIGINAL PHOTO' : 'ORİJİNAL FOTOĞRAFIN');
       await expect(gallery.locator('.customer-ticket')).not.toContainText('Your original is safe');
       await expect(gallery.locator('.disclosure')).toHaveCount(0);
@@ -451,7 +476,7 @@ test('Lookbook respects configured themes and survives failed sample and origina
   await page.route('**/photos/original/preview', route => route.abort());
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/session'); await chooseAI(page);
   const gallery = page.locator('app-ai-lookbook'); await expect(gallery.locator('.theme-card')).toHaveCount(2);
-  await expect(gallery.getByRole('button', { name: 'A custom theme', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(gallery.getByRole('button', { name: 'A custom theme', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(gallery.locator('.theme-photo img').last()).toHaveAttribute('src', '/api/mock-theme.svg');
   await expect.poll(() => gallery.locator('.theme-photo img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -476,6 +501,7 @@ for (const screen of [
   test(`fits ${screen.width}×${screen.height} ${screen.language} and respects reduced motion`, async ({ page }, testInfo) => {
     const booth = await mockBooth(page);
     await page.setViewportSize(screen); await page.goto('/session'); await chooseAI(page);
+    await page.getByRole('button', { name: 'Astronaut', exact: true }).click();
     await page.getByRole('button', { name: 'Create my AI photo', exact: true }).click();
     const room = page.locator('.colour-room'); await expect(room).toBeVisible();
     if (screen.language === 'tr') await room.getByRole('button', { name: 'Türkçe', exact: true }).click();
@@ -522,6 +548,7 @@ test('keeps long Turkish recovery copy and all actions apart at 1366×768', asyn
   const booth = await mockBooth(page);
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/session'); await chooseAI(page);
+  await page.getByRole('button', { name: 'Astronaut', exact: true }).click();
   await page.getByRole('button', { name: 'Create my AI photo', exact: true }).click();
   const room = page.locator('.colour-room');
   await room.getByRole('button', { name: 'Türkçe', exact: true }).click();
@@ -586,10 +613,16 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }
       await expect(results.locator('a[download]')).toHaveAttribute('href', photos + '/ai/gallery-1/download');
       await expect(results.locator('.saved-photo').first()).toHaveAttribute('aria-pressed', 'true');
       await results.getByRole('button', { name: language === 'en' ? 'Download on phone' : 'Telefona indir', exact: true }).click();
-      expect(booth.deliveries[0]).toEqual({ kind: 'qr', body: { asset_id: 'gallery-1', kind: 'effect' } });
+      await expect.poll(() => booth.deliveries[0]).toEqual({ kind: 'qr', body: { asset_id: 'gallery-1', kind: 'effect' } });
       await results.locator('.create-another').click();
       const saved = page.locator('app-ai-lookbook .saved-action'); await expect(saved).toBeVisible();
-      const before = await saved.boundingBox(); await saved.hover();
+      await expect(saved.locator('.saved-previews img')).toHaveCount(3);
+      await expect.poll(() => saved.locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
+      const original = await page.locator('app-ai-lookbook .customer-ticket').boundingBox();
+      const before = await saved.boundingBox();
+      expect(before!.x + before!.width).toBeLessThanOrEqual(original!.x);
+      await page.screenshot({ path: testInfo.outputPath('lookbook-with-saved-photos.png') });
+      await saved.hover();
       const spacing = await saved.evaluate(button => {
         const border = button.getBoundingClientRect(), text = document.createRange();
         text.selectNodeContents(button); const letters = text.getBoundingClientRect();
@@ -597,6 +630,8 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }
       });
       expect(spacing.left).toBeGreaterThanOrEqual(16); expect(spacing.right).toBeGreaterThanOrEqual(16);
       expect(spacing.width).toBeCloseTo(before!.width, 0); expect(spacing.height).toBeCloseTo(before!.height, 0);
+      await saved.click(); await expect(results).toBeVisible();
+      await expect(results.locator('.photo-stage > img')).toHaveAttribute('src', photos + '/ai/gallery-1/preview');
       expect(booth.generations).toHaveLength(0); expect(booth.unexpected).toEqual([]);
     });
   }

@@ -17,21 +17,32 @@ type PrintFormat = 'auto' | '3:2' | '2:3';
         <div class="lookbook-copy">
           <div class="lookbook-context">
             <p class="eyebrow">{{ i18n.text('ai.lookbook.eyebrow') }}</p>
-            @if (hasResults()) { <button type="button" class="quiet saved-action" [disabled]="locked()" (click)="results.emit()">{{ i18n.text('ai.entry.saved') }}</button> }
           </div>
           <h1 id="lookbook-title">{{ i18n.text('ai.lookbook.title') }}</h1><p class="lookbook-subtitle">{{ i18n.text('ai.lookbook.subtitle') }}</p>
         </div>
-        <button type="button" class="customer-ticket" [disabled]="locked()" (click)="viewOriginal()">
-          @if (!originalFailed()) { <img [src]="previewUrl()" alt="" (error)="originalFailed.set(true)"> }
-          <span><small>{{ i18n.text('ai.lookbook.originalPhoto') }}</small><span class="ticket-link">{{ i18n.text('ai.room.viewOriginal') }}</span></span>
-        </button>
+        <div class="lookbook-tools">
+          <button type="button" class="saved-action" [disabled]="locked() || !hasResults()" (click)="results.emit()">
+            <span class="saved-action-label"><span>{{ i18n.text('ai.entry.saved') }}</span><span aria-hidden="true">↗</span></span>
+            @if (visibleSavedPreviews().length) {
+              <span class="saved-previews" aria-hidden="true">
+                @for (photo of visibleSavedPreviews(); track photo.id) {
+                  <img [src]="photo.src" alt="" (error)="savedPreviewFailed(photo.id)">
+                }
+              </span>
+            }
+          </button>
+          <button type="button" class="customer-ticket" [disabled]="locked()" (click)="viewOriginal()">
+            @if (!originalFailed()) { <img [src]="previewUrl()" alt="" (error)="originalFailed.set(true)"> }
+            <span><small>{{ i18n.text('ai.lookbook.originalPhoto') }}</small><span class="ticket-link">{{ i18n.text('ai.room.viewOriginal') }}</span></span>
+          </button>
+        </div>
       </header>
       <div class="ai-themes lookbook-themes" role="group" [attr.aria-label]="i18n.text('ai.themes')">
         @for (theme of catalog()?.themes ?? []; track theme.id) {
           <button type="button" class="theme-card" [attr.aria-label]="theme.names[i18n.locale()]"
                   [attr.aria-pressed]="themeId() === theme.id" [disabled]="locked() || busy()" (click)="themeChange.emit(theme.id)">
             <span class="theme-photo">
-              @if ((failedImages().get(theme.id) ?? 0) < 2) { <img [src]="imageSource(theme)" alt="" (error)="imageFailed(theme.id)"> }
+              @if ((failedImages().get(theme.id) ?? 0) < 2) { <img [src]="imageSource(theme)" [class.red-carpet-portrait]="theme.id === 'red-carpet' && !failedImages().has(theme.id)" alt="" (error)="imageFailed(theme.id)"> }
               @else { <span class="sample-unavailable">{{ i18n.text('ai.entry.exampleUnavailable') }}</span> }
               @if (themeId() === theme.id) { <span class="theme-selected" aria-hidden="true">✓ {{ i18n.text('ai.lookbook.selected') }}</span> }
             </span>
@@ -117,6 +128,7 @@ export class AILookbook {
   readonly checking = input(false);
   readonly canGenerate = input(false);
   readonly hasResults = input(false);
+  readonly savedPreviews = input<readonly { id: string; src: string }[]>([]);
   readonly unavailableKey = input<string | null>(null);
   readonly problem = input<UiMessage[] | null>(null);
   readonly timedOut = input(false);
@@ -133,6 +145,9 @@ export class AILookbook {
   });
   readonly failedImages = signal(new Map<string, number>());
   readonly originalFailed = signal(false);
+  private readonly failedSavedPreviews = signal(new Set<string>());
+  readonly visibleSavedPreviews = computed(() => this.savedPreviews().filter(photo => !this.failedSavedPreviews().has(photo.id)));
+  savedPreviewFailed(id: string): void { this.failedSavedPreviews.update(previous => new Set(previous).add(id)); }
   private readonly originalAttempt = signal(0);
   readonly previewUrl = computed(() => this.originalUrl() + (this.originalAttempt() ? `${this.originalUrl().includes('?') ? '&' : '?'}preview_retry=${this.originalAttempt()}` : ''));
   private readonly originalDialog = viewChild<ElementRef<HTMLDialogElement>>('originalDialog');
@@ -140,7 +155,9 @@ export class AILookbook {
   private readonly examples = new Set(['astronaut', 'red-carpet', 'scientist', 'superhero', 'tiny-world']);
 
   imageSource(theme: Theme): string {
-    return this.examples.has(theme.id) && !this.failedImages().has(theme.id) ? `/assets/ai-examples/${theme.id}.webp` : theme.thumbnail;
+    const example = theme.id === 'superhero' ? 'entry-superhero'
+      : theme.id === 'red-carpet' ? 'lookbook-red-carpet' : theme.id;
+    return this.examples.has(theme.id) && !this.failedImages().has(theme.id) ? `/assets/ai-examples/${example}.webp` : theme.thumbnail;
   }
   imageFailed(id: string): void {
     this.failedImages.update(previous => new Map(previous).set(id, (previous.get(id) ?? 0) + 1));

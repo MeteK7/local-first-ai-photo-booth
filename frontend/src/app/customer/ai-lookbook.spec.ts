@@ -141,14 +141,24 @@ describe('Lookbook presentation', () => {
     fixture.destroy();
   });
 
-  it('keeps saved photos available in the compact heading without creating a generation', async () => {
+  it('keeps the saved-photo button beside the original and previews completed photos without generating', async () => {
     const { fixture, component } = await setup();
     const results = vi.fn(), create = vi.fn();
     component.results.subscribe(results); component.create.subscribe(create);
-    fixture.componentRef.setInput('hasResults', true); fixture.detectChanges();
+    const empty = fixture.nativeElement.querySelector('.lookbook-tools .saved-action') as HTMLButtonElement;
+    expect(empty.disabled).toBe(true);
+    expect(empty.textContent).toContain('View saved AI photos');
+    expect(empty.querySelector('img')).toBeNull();
+    fixture.componentRef.setInput('hasResults', true);
+    fixture.componentRef.setInput('savedPreviews', [{ id: 'saved-1', src: '/saved-1/preview' }, { id: 'saved-2', src: '/saved-2/preview' }]);
+    fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.lookbook-nav')).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('Back to experiences');
-    const saved = fixture.nativeElement.querySelector('.lookbook-context .saved-action') as HTMLButtonElement;
+    const saved = fixture.nativeElement.querySelector('.lookbook-tools .saved-action') as HTMLButtonElement;
+    expect(saved.nextElementSibling?.classList.contains('customer-ticket')).toBe(true);
+    expect(saved.querySelectorAll('.saved-previews img')).toHaveLength(2);
+    saved.querySelector('img')!.dispatchEvent(new Event('error')); fixture.detectChanges();
+    expect(saved.querySelectorAll('.saved-previews img')).toHaveLength(1);
     expect(saved.textContent).toContain('View saved AI photos'); saved.click();
     expect(results).toHaveBeenCalledOnce(); expect(create).not.toHaveBeenCalled();
     fixture.componentRef.setInput('locked', true); fixture.detectChanges();

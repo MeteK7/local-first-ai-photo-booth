@@ -391,15 +391,45 @@ p, dt { color: var(--muted); line-height: 1.6; }
   /* Keep the original minimum card width and fill the collection controls' full width. */
   .multi-new-year-options { grid-template-columns: repeat(auto-fit, minmax(179.5px, 1fr)); }
 }
-@media (min-width: 1440px) {
-  .shell:has(#studio-new-year-options:not([hidden])) { width: 100%; }
-  /* Keep the original minimum card width and distribute spare space across the row. */
-  #studio-new-year-options .studio-frame-options { grid-template-columns: repeat(auto-fill, minmax(248.5px, 1fr)); }
+.shell:has(app-creative-studio:not([hidden])) {
+  width: 100%; padding-inline: clamp(12px, 1.25vw, 20px);
+}
+.session:has(app-creative-studio:not([hidden])) { padding-inline: clamp(12px, 1.25vw, 20px); }
+.session:has(app-creative-studio:not([hidden])) > .session-header { display: none; }
+.studio-experience-controls > .ai-preview { margin-block: 0 10px; }
+@media (min-width: 1000px) {
+  .studio-experience-controls > .ai-preview { flex-wrap: nowrap; }
 }
 .studio-caption :is(h3, p) { margin: 0 0 8px; }
 .studio-caption h3 { font-size: 1rem; }
 .studio-caption p { font-size: .91rem; }
 .studio-status p:last-child { margin-bottom: 0; }
+/* Bound the Classic editor to the viewport; only its catalog grows as frames open. */
+@media (min-width: 1000px) and (min-height: 700px) {
+  .shell:has(app-creative-studio:not([hidden])) {
+    --editor-shell-padding: clamp(12px, 1.8vh, 20px);
+    block-size: calc(100dvh - 74px);
+    padding-block: var(--editor-shell-padding);
+  }
+  .session:has(app-creative-studio:not([hidden])) {
+    display: flex; flex-direction: column; block-size: 100%; min-block-size: 0;
+    padding-block: clamp(16px, 2vh, 24px);
+  }
+  .session:has(app-creative-studio:not([hidden])) > app-ai-photography {
+    display: flex; flex-direction: column; flex: 1; min-block-size: 0;
+  }
+  app-ai-photography > app-creative-studio:not([hidden]) { flex: 1; min-block-size: 0; }
+  .session:has(app-creative-studio:not([hidden])) > .session-end,
+  .studio-experience-controls { flex-shrink: 0; }
+}
+@media (min-width: 1000px) and (min-height: 700px) and (max-height: 850px) {
+  .studio-experience-controls > .ai-preview {
+    margin-block-start: 0; padding-block: 8px;
+  }
+  .session:has(app-creative-studio:not([hidden])) > .session-end {
+    margin-block-start: 16px; padding-block-start: 12px;
+  }
+}
 .ai-preview {
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 16px;
   margin-top: 18px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 9px;

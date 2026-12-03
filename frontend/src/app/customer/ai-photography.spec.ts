@@ -53,7 +53,36 @@ describe('AI photography additional path', () => {
     ] });
     fixture.detectChanges();
     expect(middle.querySelector('figcaption')!.textContent).toBe('Kahraman portresi');
-    expect(component.themeId()).toBe('scientist');
+    expect(component.themeId()).toBe('');
+    http.expectNone(request => request.method === 'POST');
+    http.verify(); fixture.destroy();
+  });
+
+  it('waits for an explicit theme choice and preserves it across catalog refreshes', async () => {
+    const available = { ...catalog, themes: [
+      { id: 'time-machine', names: { en: 'Time Machine', tr: 'Zaman Makinesi' }, thumbnail: '/time.svg',
+        year_selection: { min: 1920, max: 2026, default: 1970 } },
+      ...catalog.themes,
+    ] };
+    const { fixture, http, component } = await setup(available);
+    component.open(); component.consented.set(true); component.continue(); fixture.detectChanges();
+    await vi.waitFor(() => { fixture.detectChanges(); expect(fixture.nativeElement.querySelector('app-ai-lookbook')).not.toBeNull(); });
+    const first = fixture.nativeElement.querySelector('.theme-card') as HTMLButtonElement;
+    expect(first.getAttribute('aria-label')).toBe('Time Machine');
+    expect(component.themeId()).toBe('');
+    expect(fixture.nativeElement.querySelectorAll('.theme-card[aria-pressed="true"]')).toHaveLength(0);
+    expect(fixture.nativeElement.querySelector('input[type=range]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.create-action').disabled).toBe(true);
+    await component.generate();
+    http.expectNone(request => request.method === 'POST');
+    first.click(); fixture.detectChanges();
+    expect(component.themeId()).toBe('time-machine');
+    expect(fixture.nativeElement.querySelector('input[type=range]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.create-action').disabled).toBe(false);
+    const refresh = component.refresh();
+    http.expectOne(`${base}/ai?asset_id=selected-photo`).flush(available);
+    await refresh; fixture.detectChanges();
+    expect(component.themeId()).toBe('time-machine');
     http.expectNone(request => request.method === 'POST');
     http.verify(); fixture.destroy();
   });
@@ -146,7 +175,7 @@ describe('AI photography additional path', () => {
     TestBed.inject(I18n).select('tr');
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Bilim insanı');
-    expect(component.themeId()).toBe('scientist');
+    expect(component.themeId()).toBe('');
     http.expectNone(request => request.method === 'POST');
     http.verify();
     fixture.destroy();
@@ -159,6 +188,7 @@ describe('AI photography additional path', () => {
     component.consented.set(true);
     component.continue();
     component.format.set('2:3');
+    component.themeId.set('scientist');
     const request = component.generate();
     const generation = http.expectOne(`${base}/ai`);
     expect(generation.request.body).toMatchObject({ asset_id: photo.id, theme_id: 'scientist',
@@ -258,7 +288,8 @@ describe('AI photography additional path', () => {
     http.expectOne(`${base}/ai?asset_id=selected-photo`).flush({ ...catalog, remaining: 2, jobs: [{ ...job,
       state: 'failed', messages: [{ key: 'ai.status.timeout' }] }] });
     await retry;
-    expect(component.canGenerate()).toBe(true);
+    expect(component.canGenerate()).toBe(false);
+    expect(component.canChooseTheme()).toBe(true);
     component.classic(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-creative-studio').hidden).toBe(false);
     http.verify(); fixture.destroy();
@@ -328,6 +359,7 @@ describe('AI photography additional path', () => {
 
   it('keeps the choice visible after a provider change and rejects a retired theme', async () => {
     const { fixture, http, component } = await setup();
+    component.themeId.set('scientist');
     component.consented.set(true);
     const refresh = component.refresh();
     http.expectOne(`${base}/ai?asset_id=selected-photo`).flush({ ...catalog, provider: 'gemini', themes: [
@@ -336,7 +368,7 @@ describe('AI photography additional path', () => {
     await refresh; fixture.detectChanges();
     expect(component.mode()).toBe('choice');
     expect(component.consented()).toBe(false);
-    expect(component.themeId()).toBe('astronaut');
+    expect(component.themeId()).toBe('');
     component.themeId.set('scientist'); component.consented.set(true);
     expect(component.canGenerate()).toBe(false);
     http.expectNone(request => request.method === 'POST');
@@ -380,7 +412,7 @@ describe('AI photography additional path', () => {
     component.open(); component.consented.set(true); component.continue(); fixture.detectChanges();
     http.expectOne(request => request.url.endsWith('/print-jobs')).flush(null);
     await fixture.whenStable(); fixture.detectChanges();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(component.canGenerate()).toBe(true); });
+    await vi.waitFor(() => { fixture.detectChanges(); expect(component.canChooseTheme()).toBe(true); });
     component.openLookbook(); fixture.detectChanges();
     await vi.waitFor(() => { fixture.detectChanges(); expect(fixture.nativeElement.querySelector('app-ai-lookbook')).not.toBeNull(); });
     fixture.nativeElement.querySelector('.theme-card[aria-label="Astronaut"]').click(); fixture.detectChanges();

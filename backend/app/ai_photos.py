@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StrictBool, StrictInt, UUID4, model_validator
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func, select, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, case, func, select, text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -25,6 +25,7 @@ from app.time_machine import MIN_YEAR, year_prompt, year_selection
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
 CONSENT_VERSION = "gemini-photo-v1-2026-11"
 PROVIDERS = ("gemini", "mock")
+THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world")
 
 
 class JobState(StrEnum):
@@ -198,10 +199,12 @@ async def catalog(asset_id: UUID, request: Request, booth_customer: str | None =
         unlimited = bool(config and config["mode"] != "live")
         if config:
             remaining = daily_remaining = max(0, settings.developer_live_daily_cap - live_test_count(db, settings, datetime.now(UTC), reservations=True))
+        theme_order = case({theme: position for position, theme in enumerate(THEME_ORDER)},
+                           value=AITemplate.id, else_=len(THEME_ORDER))
         themes = [{"id": theme.id, "names": {"en": theme.name, "tr": theme.name_tr or theme.name},
                    "thumbnail": f"{router.prefix}/themes/{theme.id}/thumbnail",
                    **({"year_selection": year_selection()} if theme.id == "time-machine" else {})}
-                  for theme in db.scalars(select(AITemplate).where(AITemplate.enabled, AITemplate.thumbnail != "").order_by(AITemplate.id))]
+                  for theme in db.scalars(select(AITemplate).where(AITemplate.enabled, AITemplate.thumbnail != "").order_by(theme_order, AITemplate.id))]
         jobs = [job_view(job) for job in db.scalars(select(AIJob).where(
             AIJob.original_id == asset_id, AIJob.provider.in_(PROVIDERS)).order_by(AIJob.created_at))]
         single = session.experience == Experience.SINGLE
