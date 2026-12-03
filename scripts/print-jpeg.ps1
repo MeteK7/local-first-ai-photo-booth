@@ -82,21 +82,45 @@ try {
     }
     $print.PrinterSettings.Copies = 1
     $print.PrintController = New-Object System.Drawing.Printing.StandardPrintController
+    # 4R stock is sold as 102 x 152 mm / 10 x 15 cm / 4 x 6 in.
+    # Select the driver's native form (including its RawKind), never the queue's
+    # Letter/A4 default: centering on a larger page clips photos on loaded 4R stock.
+    $photoPaper = $print.PrinterSettings.PaperSizes | Where-Object {
+        [Math]::Abs($_.Width - 400) -le 2 -and [Math]::Abs($_.Height - 600) -le 2 -and
+        $_.PaperName -notmatch 'borderless|\btab\b'
+    } | Select-Object -First 1
+    if (-not $photoPaper) {
+        Write-Result 'failed' 'The printer driver does not offer 10 x 15 cm (4 x 6 in) paper. Ask the booth operator to check its driver.'
+        return
+    }
+    $print.DefaultPageSettings.PaperSize = $photoPaper
+    $print.DefaultPageSettings.Margins = [System.Drawing.Printing.Margins]::new(0, 0, 0, 0)
+    $print.OriginAtMargins = $false
     $print.DefaultPageSettings.Landscape = $Layout -eq 'HorizontalStrip' -or ($Layout -eq 'Photo' -and $image.Width -gt $image.Height)
     $targetWidth = if ($Layout -eq 'Filmstrip') { 200 } elseif ($print.DefaultPageSettings.Landscape) { 600 } else { 400 }
     $targetHeight = if ($Layout -eq 'HorizontalStrip') { 200 } elseif ($print.DefaultPageSettings.Landscape) { 400 } else { 600 }
     $print.add_PrintPage({
         param($sender, $event)
-        $clip = $event.Graphics.VisibleClipBounds
-        # The print graphics use hundredths of an inch measured from the printable area.
-        $widthLimit = [Math]::Min($targetWidth, $clip.Width)
-        $heightLimit = [Math]::Min($targetHeight, $clip.Height)
+        # VisibleClipBounds can still report the queue's Letter/A4 dimensions,
+        # even when the job requests 4R. Use the selected page's printable area.
+        $printable = $event.PageSettings.PrintableArea
+        $printableWidth = $printable.Width
+        $printableHeight = $printable.Height
+        # Some drivers (including the Epson L3350) return portrait dimensions
+        # here for landscape jobs. PageBounds has the actual job orientation.
+        if (($event.PageBounds.Width -gt $event.PageBounds.Height) -ne ($printableWidth -gt $printableHeight)) {
+            $printableWidth = $printable.Height
+            $printableHeight = $printable.Width
+        }
+        $widthLimit = [Math]::Min($targetWidth, $printableWidth)
+        $heightLimit = [Math]::Min($targetHeight, $printableHeight)
         if ($widthLimit -le 0 -or $heightLimit -le 0) { throw 'Invalid printable area.' }
         $scale = [Math]::Min($widthLimit / $image.Width, $heightLimit / $image.Height)
         $width = $image.Width * $scale
         $height = $image.Height * $scale
+        # OriginAtMargins=false puts (0, 0) at the hardware printable origin.
         $area = [System.Drawing.RectangleF]::new(
-            $clip.X + ($clip.Width - $width) / 2, $clip.Y + ($clip.Height - $height) / 2, $width, $height
+            ($printableWidth - $width) / 2, ($printableHeight - $height) / 2, $width, $height
         )
         $event.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $event.Graphics.DrawImage($image, $area)
