@@ -153,6 +153,12 @@ p, dt { color: var(--muted); line-height: 1.6; }
 .panel { padding: clamp(22px, 5vw, 55px); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
 .panel h1 { font-size: clamp(2.2rem, 6vw, 4rem); }
 .shell:has(.multi-photo) { padding-block: clamp(18px, 3vh, 36px); }
+.shell:has(.multi-photo-ready) { width: 100%; padding: clamp(12px, 1.25vw, 20px); }
+@media (min-width: 1000px) and (min-height: 700px) {
+  app-root:has(.multi-photo-ready) { display: flex; flex-direction: column; block-size: 100dvh; }
+  app-root:has(.multi-photo-ready) > :is(.site-header, .kiosk-maintenance) { flex-shrink: 0; }
+  .shell:has(.multi-photo-ready) { flex: 1 1 0; min-block-size: 0; }
+}
 .multi-photo { max-width: 860px; margin-inline: auto; padding-block: clamp(22px, 4vh, 40px); }
 .multi-photo-header h1 { margin-block-end: 12px; }
 .multi-photo-collections { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 10px; }

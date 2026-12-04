@@ -68,6 +68,8 @@ Use a charged battery and connect the D5600 directly to a Windows USB port using
 
 The D5600 saves each exposure on its SD card. The booth copies each original JPEG to the local originals folder and saves the composed filmstrip separately.
 
+Multi-Photo selection uses equal-width desktop columns: collections, templates and capture settings on the left; the selected composition and its description on the right. The catalog scrolls independently while the preview stays visible. **Back to welcome** is left of **Continue to camera** below the preview. All thirteen New Year templates and all three Motion Study layouts remain available, including their existing photo-count controls. Smaller displays stack the columns and keep the catalog height bounded.
+
 For a camera-free booth check, set `PHOTOBOOTH_CAMERA_ENABLED=0` for the server process. See `docs/testing/stage2-d5600.md` for camera diagnostics and `docs/testing/multi-photo-studio.md` for Signature Strip verification.
 
 ## Camera selection and backup

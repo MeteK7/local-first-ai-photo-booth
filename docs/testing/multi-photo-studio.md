@@ -15,6 +15,9 @@
 
 ## Verification
 
+- The selection screen uses two equal desktop columns, matching Single Photo: an independently scrolling catalog on the left, and an aspect-ratio-preserving preview on the right. Back to welcome precedes Continue to camera below the preview. At 1000 × 700 and larger kiosk viewports, the preview and navigation fit without page scrolling; smaller viewports stack the columns.
+- `multi-photo-grid.spec.ts` checks all thirteen New Year templates, independent scrolling, button order, English/Turkish labels, portrait and landscape previews, Signature Strip geometry, creative layouts, and the existing camera-start payload. It explicitly checks all three Motion Study selectors and keeps Contact Stack/Match Cut at four photos while Ascending Cut supports four to six. `editor-layout.spec.ts` checks the existing Single Photo layout alongside these changes.
+
 - The local regression run passed 37 Python tests, five Angular tests, and two Edge tests. The production build passed. The layout picker was also checked at 360, 800, and 1280 px.
 - The D5600 completed three vertical captures, two horizontal captures, and two grid captures. Each test used full-resolution 6000 × 4000 originals. All three browser downloads and LAN QR downloads matched the preview JPEG. Two originals from an earlier run were retained after autofocus interrupted the sequence.
 - The operator confirmed that the Epson printed the three numbered layout samples in frame order, centered and fully visible.
