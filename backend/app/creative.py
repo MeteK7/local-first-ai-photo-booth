@@ -22,7 +22,7 @@ from app.creative_renderers import CATALOG, IMAGE_LIMIT, TreatmentCategory, fram
 from app.db import Base
 from app.i18n import DEFAULT_LOCALE, Locale, UiMessage, legacy_messages
 from app.media import asset_path, jpeg_dimensions, save_jpeg
-from app.photos import OriginalPhoto, require_result, require_session, stored_file
+from app.photos import OriginalPhoto, require_result, require_session, stored_asset_path, stored_file
 from app.sessions import BoothSession, Experience, State
 
 router = APIRouter(prefix="/api/sessions/current/photos/creative", tags=["Creative Studio"])
@@ -201,7 +201,7 @@ def start_render(body: RenderRequest, request: Request, response: Response,
             if legacy:
                 response.status_code = 200
                 return legacy
-        stored_file(request, "originals", body.asset_id)
+        stored_file(request, "originals", body.asset_id, db=db)
         if result is None:
             result = queued_result(body.asset_id, body.treatment, body.locale)
             db.add(result)
@@ -225,7 +225,7 @@ def prepare(body: PrepareRequest, request: Request, booth_customer: str | None =
     with request.app.state.db.begin() as db:
         session = studio_session(db, booth_customer, lock=True)
         require_result(db, session.id, body.asset_id, "original")
-        stored_file(request, "originals", body.asset_id)
+        stored_file(request, "originals", body.asset_id, db=db)
         for key, recipe in CATALOG.items():
             if recipe.category != body.category:
                 continue
@@ -311,7 +311,8 @@ def run_render(settings, sessions, queue: RenderQueue | None = None) -> bool:
         return False
     dimensions = None
     try:
-        path = asset_path(settings.data_root, "originals", result.original_id)
+        with sessions() as db:
+            path = stored_asset_path(settings.data_root, "originals", result.original_id, db=db)
         if path.stat().st_size > IMAGE_LIMIT:
             raise ValueError("Original exceeds the processing limit")
         jpeg = render(result.treatment, result.version, path.read_bytes(), result.original_id, result.render_locale)

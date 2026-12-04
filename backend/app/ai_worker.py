@@ -10,11 +10,11 @@ from uuid import uuid4
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.ai_photos import AIJob, AIUsage, CONSENT_VERSION, JobState, PROVIDERS, quota_lock, usage_day
+from app.ai_photos import AIJob, AIUsage, CONSENT_VERSION, JobState, PROVIDERS, live_test_count, quota_lock, usage_day
 from app.ai_providers import AIFailure, make_provider, print_image, upload_copy
 from app.i18n import translate
-from app.media import asset_path, jpeg_dimensions, save_jpeg
-from app.photos import OriginalPhoto
+from app.media import jpeg_dimensions, save_jpeg
+from app.photos import OriginalPhoto, stored_asset_path
 from app.sessions import BoothSession, State
 
 log = logging.getLogger("uvicorn.error")
@@ -53,7 +53,7 @@ def claim(sessions):
             return job
 
 
-def start_attempt(settings, sessions, job):
+def start_attempt(settings, sessions, job, calls_live=None):
     with sessions.begin() as db:
         current = db.get(AIJob, job.id, with_for_update=True)
         now = datetime.now(UTC)
@@ -61,11 +61,13 @@ def start_attempt(settings, sessions, job):
             raise AIFailure("canceled")
         quota_lock(db)
         calls = db.scalar(select(func.count()).select_from(AIUsage).where(
-            AIUsage.started_at >= usage_day(settings, now))) or 0
-        if calls >= settings.ai_max_generations_per_day:
+            AIUsage.started_at >= usage_day(settings, now), AIUsage.is_test.is_(False))) or 0
+        if not job.is_test and calls >= settings.ai_max_generations_per_day:
             raise AIFailure("limit")
-        usage = AIUsage(id=uuid4(), job_id=job.id, provider=job.provider, model=job.model,
-                        started_at=now, outcome="unknown", input_tokens=0, output_tokens=0)
+        if job.is_test and calls_live and live_test_count(db, settings, now) >= settings.developer_live_daily_cap:
+            raise AIFailure("testLimit")
+        usage = AIUsage(id=uuid4(), job_id=job.id, provider=job.provider if not job.is_test or calls_live else "mock", model=job.model,
+                        started_at=now, outcome="unknown", input_tokens=0, output_tokens=0, is_test=job.is_test)
         db.add(usage)
         return usage.id
 
@@ -81,18 +83,23 @@ def finish_attempt(sessions, usage_id, outcome, result=None):
 async def process(settings, sessions, job):
     code, jpeg, diagnostic, http_status = None, None, None, None
     try:
-        provider = make_provider(settings)
-        if provider.name != job.provider or provider.sends_photo != job.sends_photo:
-            raise AIFailure("unavailable")
-        path = asset_path(settings.data_root, "originals", job.original_id)
+        with sessions() as db:
+            path = stored_asset_path(settings.data_root, "originals", job.original_id, db=db)
         if path.stat().st_size > 32 * 1024 * 1024:
             raise AIFailure()
         photo = await asyncio.to_thread(upload_copy, path.read_bytes(), settings.ai_input_max_edge)
+        if job.is_test:
+            from app.developer_providers import test_provider
+            provider = await asyncio.to_thread(test_provider, settings, job, photo)
+        else:
+            provider = make_provider(settings)
+        if provider.name != job.provider or provider.sends_photo != job.sends_photo:
+            raise AIFailure("unavailable")
         for attempt in range(settings.ai_max_attempts):
             remaining = (job.deadline_at - datetime.now(UTC)).total_seconds()
             if remaining <= 0:
                 raise AIFailure("timeout")
-            usage_id = start_attempt(settings, sessions, job)
+            usage_id = start_attempt(settings, sessions, job, getattr(provider, "calls_live", None))
             try:
                 result = await asyncio.wait_for(provider.generate(
                     photo, job.prompt, job.aspect_ratio, job.model, job.image_size, remaining), timeout=remaining)

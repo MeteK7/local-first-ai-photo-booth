@@ -26,9 +26,14 @@ type FrameCategory = (typeof frameCollections)[number]['category'];
   selector: 'app-creative-studio',
   imports: [PhoneDownloadAction, PhotoPrintAction, NewYearFramesButton],
   providers: [CreativePreviewCache],
+  styleUrl: './creative-studio.css',
   template: `
     <section class="session-result studio" aria-labelledby="studio-heading">
+      <div class="studio-editor">
+      <div class="studio-selection">
+      <ng-content />
       <h2 id="studio-heading">{{ i18n.text('studio.creativeTitle') }}</h2>
+      <div class="studio-catalog" role="region" [attr.aria-label]="i18n.text('studio.frameCatalog')" tabindex="0">
       <div class="studio-treatments" role="group" [attr.aria-label]="i18n.text('studio.treatments')">
         @for (collection of collections(); track collection.category) {
           @if (collection.category === 'new-year-frame') {
@@ -81,6 +86,9 @@ type FrameCategory = (typeof frameCollections)[number]['category'];
         <p class="error" role="alert">{{ i18n.notices(errors) }}</p>
         <button type="button" class="secondary" (click)="refresh()">{{ i18n.text('studio.reloadTreatments') }}</button>
       }
+      </div>
+      </div>
+      <div class="studio-preview" role="region" [attr.aria-label]="i18n.text('studio.selectedPreview')">
       @if (treatment(); as effect) {
         <div class="studio-caption">
           <h3>{{ treatmentName(effect) }}</h3>
@@ -114,6 +122,8 @@ type FrameCategory = (typeof frameCollections)[number]['category'];
           }
         </div>
       }
+      </div>
+      </div>
     </section>
   `,
 })

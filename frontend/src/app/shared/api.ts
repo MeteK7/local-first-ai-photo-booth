@@ -4,6 +4,9 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { I18n, isUiMessage, legacyKey, UiMessage } from './i18n';
 
 export interface Session {
+  is_test?: boolean;
+  cloud_deletion_pending?: boolean;
+  qr_provider?: QRMode;
   id: string;
   state: 'active' | 'completed' | 'canceled';
   experience: Experience;
@@ -62,7 +65,7 @@ export type NewYearTemplate = 'midnight-memories' | 'fresh-chapter' | 'party-aft
 
 export interface NewYearPlan {
   experience: 'new-year';
-  version: 1;
+  version: 1 | 2;
   template: NewYearTemplate;
   count: number;
 }
@@ -122,6 +125,8 @@ export interface Overview {
   sessions: Session[];
 }
 
+export type CameraMode = 'auto' | 'nikon' | 'logitech';
+
 export interface CameraStatus {
   state: 'unavailable' | 'ready' | 'busy' | 'blocked';
   model?: string;
@@ -130,9 +135,12 @@ export interface CameraStatus {
   capture: boolean;
   detail?: string;
   messages?: UiMessage[];
+  mode?: CameraMode;
+  active_camera?: 'nikon' | 'logitech' | null;
 }
 
 export interface PhotoFile {
+  source?: 'camera' | 'previous' | 'sample' | 'imported';
   id: string;
   byte_size: number;
   width: number;
@@ -151,7 +159,30 @@ export interface Composition extends PhotoFile {
 export interface PhoneLink {
   url: string;
   qr_image: string;
-  expires_at: string;
+  expires_at: string | null;
+  provider?: QRMode;
+}
+
+export type QRMode = 'local' | 'google-drive';
+export interface PhoneSettings { provider: QRMode; available: boolean; test_uploads_allowed: boolean; }
+export interface DriveConnection {
+  state: 'not-configured' | 'not-authorized' | 'authorizing' | 'authorized' | 'error';
+  account: string | null; error: string | null; checked_at: string | null; authorization_url: string | null;
+}
+export interface QRSettings {
+  mode: QRMode; changed_at: string | null; active_session: boolean; allow_test_uploads: boolean;
+  developer_enabled: boolean; pending_cancellations: number; connection: DriveConnection;
+}
+export interface CloudPhoto {
+  id: string; session_id: string; kind: PhotoResultKind; uploaded_at: string | null; created_at: string;
+  age_days: number; byte_size: number; upload_status: string; cloud_state: string; sharing_status: string;
+  desired_access: string; last_sync_at: string | null; restricted_at: string | null; deleted_at: string | null;
+  outside_folder: boolean; is_test: boolean; local_exists: boolean; last_error: string | null;
+}
+export interface CloudPhotoPage { items: CloudPhoto[]; total: number; page: number; page_size: number; }
+export type CloudAction = 'restrict' | 'delete' | 'refresh';
+export interface QRBatch {
+  id: string; action: CloudAction; count: number; processed: number; succeeded: number; failed: number; done: boolean;
 }
 
 export interface PrintJob {
@@ -192,6 +223,7 @@ export interface AIJob {
   kind: 'effect';
   state: 'queued' | 'processing' | 'completed' | 'failed' | 'interrupted' | 'canceled';
   theme_id: string;
+  year?: number | null;
   provider: 'mock' | 'gemini';
   messages: UiMessage[];
   deadline_at: string;
@@ -199,6 +231,9 @@ export interface AIJob {
 }
 
 export interface AICatalog {
+  test_unlimited?: boolean;
+  test_mode?: 'live' | 'replay' | 'simulate' | null;
+  test_notice?: string | null;
   enabled: boolean;
   reason: string;
   provider: 'mock' | 'gemini';
@@ -206,7 +241,8 @@ export interface AICatalog {
   daily_remaining: number;
   consent_version: string;
   timeout_seconds: number;
-  themes: { id: string; names: { en: string; tr: string }; thumbnail: string }[];
+  themes: { id: string; names: { en: string; tr: string }; thumbnail: string;
+    year_selection?: { min: number; max: number; default: number } }[];
   jobs: AIJob[];
 }
 
@@ -256,6 +292,10 @@ export class Api {
     return firstValueFrom(this.http.post<Session>('/api/sessions/current/finish', { state }));
   }
   camera() { return firstValueFrom(this.http.get<CameraStatus>('/api/camera/status')); }
+  cameraSettings() { return firstValueFrom(this.http.get<CameraStatus>('/api/admin/camera/settings')); }
+  setCameraMode(mode: CameraMode) {
+    return firstValueFrom(this.http.put<CameraStatus>('/api/admin/camera/settings', { mode }));
+  }
   liveView() { return firstValueFrom(this.http.get(`${photos}/live-view`, { responseType: 'blob' })); }
   latestPhoto() { return firstValueFrom(this.http.get<Photo | null>(`${photos}/latest`)); }
   capture(requestId: string, slot?: number) {
@@ -265,9 +305,12 @@ export class Api {
   composeFilmstrip() {
     return firstValueFrom(this.http.post<Composition>(`${photos}/filmstrip`, { locale: this.i18n.locale() }));
   }
-  createPhoneLink(assetId: string, kind: PhotoResultKind) {
+  phoneSettings() {
+    return firstValueFrom(this.http.get<PhoneSettings>(`${photos}/phone-links/settings`));
+  }
+  createPhoneLink(assetId: string, kind: PhotoResultKind, driveConsent = false) {
     return firstValueFrom(this.http.post<PhoneLink>(`${photos}/phone-links`, {
-      asset_id: assetId, kind,
+      asset_id: assetId, kind, ...(driveConsent ? { drive_consent: true } : {}),
     }));
   }
   printStatus(assetId: string, kind: PhotoResultKind) {
@@ -298,10 +341,11 @@ export class Api {
     }).pipe(timeout(8000)));
   }
   generateAI(photo: PhotoFile, themeId: string, requestId: string, consentVersion: string,
-             outputFormat: 'auto' | '3:2' | '2:3', consentProvider: 'mock' | 'gemini') {
+             outputFormat: 'auto' | '3:2' | '2:3', consentProvider: 'mock' | 'gemini', year?: number) {
     return firstValueFrom(this.http.post<AIJob>(`${photos}/ai`, {
       asset_id: photo.id, theme_id: themeId, request_id: requestId,
       consent: true, consent_version: consentVersion, consent_provider: consentProvider, output_format: outputFormat,
+      ...(year === undefined ? {} : { year }),
     }).pipe(timeout(8000)));
   }
   aiStatus(id: string) {
@@ -323,4 +367,33 @@ export class Api {
     return firstValueFrom(this.http.post('/api/admin/login', { username, password }));
   }
   logout() { return firstValueFrom(this.http.post('/api/admin/logout', {})); }
+  developerStatus() { return firstValueFrom(this.http.get<DeveloperStatus>('/api/developer/status')); }
+  developerAdmin() { return firstValueFrom(this.http.get<DeveloperAdmin>('/api/admin/developer')); }
+  setDeveloper(enabled: boolean, real_printing?: boolean) {
+    return firstValueFrom(this.http.put<DeveloperAdmin>('/api/admin/developer', { enabled, real_printing }));
+  }
+  testPhotoSources() { return firstValueFrom(this.http.get<TestPhotoSources>('/api/sessions/current/developer/photos')); }
+  chooseTestPhoto(source: 'previous' | 'sample', id: string, requestId: string) {
+    return firstValueFrom(this.http.post<Photo>('/api/sessions/current/developer/photos', {
+      request_id: requestId, source, photo_id: source === 'previous' ? id : null, sample: source === 'sample' ? id : null,
+    }));
+  }
+  importTestPhoto(file: File, requestId: string) {
+    return firstValueFrom(this.http.post<Photo>(`/api/sessions/current/developer/import?request_id=${encodeURIComponent(requestId)}`, file));
+  }
+  saveReplay(jobId: string) { return firstValueFrom(this.http.post(`/api/admin/developer/replay/${jobId}`, {})); }
+  clearReplay() { return firstValueFrom(this.http.delete('/api/admin/developer/replay')); }
+}
+
+export interface DeveloperStatus {
+  enabled: boolean; expires_at: string | null; pending_off: boolean; mode: 'live' | 'replay' | 'simulate';
+}
+export interface DeveloperAdmin extends DeveloperStatus {
+  active_session: boolean; real_printing: boolean; delay: number; outcome: string; allow_live: boolean;
+  live_daily_cap: number; replay_entries: number; samples_folder: string; prints_folder: string;
+  replay_results: { id: string; theme: string; model: string; prompt_version: string }[];
+}
+export interface TestPhotoSources {
+  previous: { id: string; captured_at: string; width: number; height: number }[];
+  samples: { id: string; name: string }[];
 }

@@ -1,0 +1,63 @@
+:host { display: block; min-inline-size: 0; }
+.studio-editor { display: grid; gap: 24px; align-items: start; }
+.studio-selection, .studio-catalog, .studio-preview { min-inline-size: 0; min-block-size: 0; }
+.studio-selection { display: flex; flex-direction: column; }
+.studio-selection > h2 { flex-shrink: 0; }
+.studio-catalog {
+  container: studio / inline-size;
+  max-block-size: min(45dvh, 480px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: 4px;
+  scroll-padding-block: 4px;
+}
+.studio-preview { display: flex; flex-direction: column; gap: 12px; }
+.studio-preview .photo-stage { margin: 0; }
+.studio-preview .result-actions { padding: 4px; }
+.studio-catalog .studio-treatments { margin-block-start: 0; }
+.studio-catalog .studio-frame-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  margin-block-end: 4px;
+}
+
+@media (max-width: 600px) {
+  .studio-catalog .studio-frame-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1000px) {
+  .studio-editor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    block-size: min(640px, 70dvh);
+  }
+  .studio-selection { block-size: 100%; }
+  .studio-catalog { flex: 1; max-block-size: none; }
+  .studio-preview { block-size: 100%; }
+  .studio-preview .studio-caption { padding-block-start: 10px; }
+  .studio-preview .photo-stage {
+    flex: 1 1 0;
+    min-block-size: 0;
+    min-height: 0;
+  }
+  .studio-preview .photo-stage > img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    max-block-size: none;
+    max-height: none;
+    object-fit: contain;
+  }
+  .studio-preview .result-actions {
+    flex: 0 0 auto;
+    max-block-size: 45%;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .studio-preview .studio-status { margin: 0; }
+}
+
+@media (min-width: 1000px) and (min-height: 700px) {
+  .studio { display: flex; flex-direction: column; block-size: 100%; min-block-size: 0; }
+  .studio-editor { flex: 1; block-size: auto; min-block-size: 0; }
+}

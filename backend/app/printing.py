@@ -22,9 +22,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.config import ROOT, Settings
 from app.db import Base
 from app.i18n import UiMessage, legacy_messages
-from app.media import asset_path
+from app.media import save_jpeg
 from app.multi_photo import StripLayout
-from app.photos import Filmstrip, require_session, stored_file
+from app.photos import Filmstrip, require_session, stored_asset_path, stored_file
 from app.results import RESULT_AREAS, PhotoResultKind, require_owned_result
 
 router = APIRouter(prefix="/api/sessions/current/photos/print-jobs", tags=["printing"])
@@ -64,6 +64,8 @@ class PrintJob(Base):
     detail: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    is_test: Mapped[bool] = mapped_column(server_default="false")
+    test_boot_id: Mapped[str | None] = mapped_column(String(36))
 
 
 class PrintRequest(BaseModel):
@@ -122,9 +124,11 @@ def request_print(body: PrintRequest, request: Request, response: Response,
         if job is not None and job.state != PrintState.FAILED:
             response.status_code = 200
             return job
-        if not printer_configured(settings):
+        from app.developer import FILE_PRINTER
+        file_print = session.is_test and not (session.test_config or {}).get("real_printing", False)
+        if not file_print and not printer_configured(settings):
             raise HTTPException(503, "Printing is unavailable on this booth.")
-        stored_file(request, RESULT_AREAS[body.kind], asset)
+        stored_file(request, RESULT_AREAS[body.kind], asset, db=db)
         now = datetime.now(UTC)
         if job is None:
             job = PrintJob(
@@ -134,7 +138,9 @@ def request_print(body: PrintRequest, request: Request, response: Response,
                 creative_id=asset if body.kind == "creative" else None,
             )
             db.add(job)
-        job.printer = settings.printer_name
+        job.printer = FILE_PRINTER if file_print else settings.printer_name
+        job.is_test = session.is_test
+        job.test_boot_id = (session.test_config or {}).get("boot_id")
         job.state, job.detail, job.updated_at = PrintState.QUEUED, QUEUED_DETAIL, now
         return job
 
@@ -166,14 +172,15 @@ def windows_job(job: PrintJob, image: Path | None, layout: str = "Photo") -> Spo
         return SpoolResult(PrintState.SUBMITTED, "Waiting for Windows to report the print status.")
 
 
-def next_job(sessions) -> tuple[PrintJob, str] | None:
+def next_job(sessions, file_only=False) -> tuple[PrintJob, str] | None:
     now = datetime.now(UTC)
     with sessions.begin() as db:
         row = db.execute(
             select(PrintJob, Filmstrip.layout).outerjoin(Filmstrip, Filmstrip.id == PrintJob.filmstrip_id).where(
                 (PrintJob.state.in_((PrintState.QUEUED, PrintState.SUBMITTED))) |
                 ((PrintJob.state == PrintState.SUBMITTING) & (PrintJob.updated_at < now - RECOVERY_DELAY))
-            ).order_by(PrintJob.updated_at).limit(1).with_for_update(of=PrintJob, skip_locked=True)
+            ).where((PrintJob.printer == "__developer_file__") | PrintJob.is_test if file_only else True)
+            .order_by(PrintJob.updated_at).limit(1).with_for_update(of=PrintJob, skip_locked=True)
         ).first()
         if row is None:
             return None
@@ -192,14 +199,33 @@ def next_job(sessions) -> tuple[PrintJob, str] | None:
         return job, layout
 
 
-def process_print_queue(settings: Settings, sessions) -> None:
-    claimed = next_job(sessions)
+def process_print_queue(settings: Settings, sessions, runtime=None) -> None:
+    from app.developer import FILE_PRINTER
+    claimed = next_job(sessions, file_only=not printer_configured(settings))
     if claimed is None:
         return
     job, layout = claimed
     if job.state == PrintState.UNKNOWN:
         return
-    if job.state == PrintState.SUBMITTED:
+    file_print = job.is_test and (job.printer == FILE_PRINTER or not (
+        runtime and runtime.enabled and runtime.real_printing and job.test_boot_id == runtime.boot_id))
+    if file_print:
+        if job.creative_id:
+            kind, asset = "creative", job.creative_id
+        elif job.effect_id:
+            kind, asset = "effect", job.effect_id
+        elif job.filmstrip_id:
+            kind, asset = "filmstrip", job.filmstrip_id
+        else:
+            kind, asset = "original", job.original_id
+        try:
+            with sessions() as db:
+                source = stored_asset_path(settings.data_root, RESULT_AREAS[kind], asset, db=db)
+            save_jpeg(settings.data_root, "test-prints", job.id, source.read_bytes())
+            result = SpoolResult(PrintState.SENT, "Test print saved to a local JPEG file.")
+        except (OSError, ValueError):
+            result = SpoolResult(PrintState.FAILED, "The saved image is unavailable for printing.")
+    elif job.state == PrintState.SUBMITTED:
         result = windows_job(job, None)
     elif job.printer != settings.printer_name:
         result = SpoolResult(PrintState.FAILED, "The configured printer changed. Check it and try again.")
@@ -213,7 +239,8 @@ def process_print_queue(settings: Settings, sessions) -> None:
         else:
             kind, asset = "original", job.original_id
         try:
-            image = asset_path(settings.data_root, RESULT_AREAS[kind], asset)
+            with sessions() as db:
+                image = stored_asset_path(settings.data_root, RESULT_AREAS[kind], asset, db=db)
             if not image.is_file():
                 raise FileNotFoundError
         except (OSError, ValueError):
@@ -227,16 +254,13 @@ def process_print_queue(settings: Settings, sessions) -> None:
 
 
 @asynccontextmanager
-async def print_worker(settings: Settings, sessions):
-    if not printer_configured(settings):
-        yield
-        return
+async def print_worker(settings: Settings, sessions, runtime=None):
     stopped = asyncio.Event()
 
     async def run():
         while not stopped.is_set():
             try:
-                await asyncio.to_thread(process_print_queue, settings, sessions)
+                await asyncio.to_thread(process_print_queue, settings, sessions, runtime)
             except SQLAlchemyError as exc:
                 log.warning("Could not update the local print queue (%s).", type(exc).__name__)
             try:

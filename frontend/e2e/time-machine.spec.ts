@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+
+test('selects exact years, generates Time Machine photos and restores their years', async ({ page, baseURL }, testInfo) => {
+  test.skip(process.env['PHOTOBOOTH_AI_MOCK_E2E'] !== '1', 'Requires the isolated Mock booth with a sample capture.');
+  test.setTimeout(90_000);
+  const photos = '/api/sessions/current/photos';
+  const generations: Record<string, unknown>[] = [];
+  await page.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname)
+    ? route.continue() : route.abort());
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === photos + '/ai' && request.method() === 'POST') generations.push(request.postDataJSON());
+  });
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByRole('button', { name: 'Single photo', exact: true }).click();
+  await expect(page).toHaveURL('/session');
+  const capture = await page.request.post(photos, { headers: { 'X-Booth-Request': '1', Origin: baseURL! },
+    data: { request_id: randomUUID() } });
+  expect(capture.status()).toBe(201);
+  const source = await capture.json();
+  await page.reload();
+  await page.locator('.ai-choice-action').click();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Agree and choose a theme' }).click();
+  await expect(page.getByRole('slider')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Time Machine', exact: true }).click();
+  const slider = page.getByRole('slider', { name: 'Choose your year' });
+  await expect(slider).toHaveValue('1970');
+  await slider.focus(); await slider.press('Home'); await expect(slider).toHaveValue('1920');
+  await slider.press('End');
+  expect(await slider.inputValue()).toBe(await slider.getAttribute('max'));
+  const bounds = (await slider.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width - 8, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 10 });
+  await page.mouse.up();
+  expect(Number(await slider.inputValue())).toBeGreaterThan(1960);
+  expect(Number(await slider.inputValue())).toBeLessThan(1990);
+  await page.getByRole('group', { name: 'Jump to a decade' }).getByRole('button', { name: '1980', exact: true }).click();
+  await slider.focus();
+  for (let index = 0; index < 7; index++) await slider.press('ArrowRight');
+  await expect(slider).toHaveValue('1987');
+  await expect(page.locator('.selection-summary strong')).toHaveText('Time Machine · 1987');
+  expect(generations).toHaveLength(0);
+  await page.screenshot({ path: testInfo.outputPath('time-machine-desktop.png'), fullPage: true });
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 1080, height: 1920 }]) {
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+    const yearPanel = (await page.locator('.time-machine').boundingBox())!;
+    const dock = (await page.locator('.creation-dock').boundingBox())!;
+    const footer = (await page.locator('.session-end').boundingBox())!;
+    expect(yearPanel.y + yearPanel.height).toBeLessThanOrEqual(dock.y);
+    expect(dock.y + dock.height).toBeLessThanOrEqual(footer.y);
+    await page.screenshot({ path: testInfo.outputPath(`time-machine-${viewport.width}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Türkçe', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Yılını seç' })).toHaveValue('1987');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.locator('.time-machine').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('time-machine-mobile-tr.png'), fullPage: true });
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.getByRole('button', { name: 'Create my AI photo', exact: true }).click();
+  await page.locator('.colour-room').getByRole('button', { name: 'Continue to my photo', exact: true }).click();
+  expect(generations[0]).toMatchObject({ asset_id: source.id, theme_id: 'time-machine', year: 1987 });
+  await expect(page.locator('.version-description strong')).toHaveText('Time Machine · 1987');
+  await page.reload();
+  await page.locator('.ai-choice-action').click(); await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Agree and choose a theme' }).click();
+  await expect(page.locator('.version-description strong')).toHaveText('Time Machine · 1987');
+  await page.getByRole('button', { name: 'Create another AI photo', exact: true }).click();
+  await page.getByRole('button', { name: 'Time Machine', exact: true }).click();
+  await expect(slider).toHaveValue('1987');
+  await page.getByRole('group', { name: 'Jump to a decade' }).getByRole('button', { name: '1950', exact: true }).click();
+  await page.getByRole('button', { name: 'Create my AI photo', exact: true }).click();
+  await page.locator('.colour-room').getByRole('button', { name: 'Continue to my photo', exact: true }).click();
+  expect(generations[1]).toMatchObject({ theme_id: 'time-machine', year: 1950 });
+  await expect(page.locator('.version-description strong')).toHaveText(['Time Machine · 1987', 'Time Machine · 1950']);
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+});

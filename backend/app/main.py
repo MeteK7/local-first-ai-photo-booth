@@ -17,12 +17,18 @@ from app.admin import LoginThrottle
 from app.admin import router as admin_router
 from app.ai_photos import router as legacy_effect_router
 from app.ai_worker import ai_worker
-from app.camera import Camera, CameraFailure, CameraStatus
+from app.camera import CameraFailure, CameraStatus
+from app.camera_manager import CameraManager
 from app.config import Settings
 from app.creative import RenderQueue, creative_worker, router as creative_router
 from app.db import make_engine
-from app.downloads import delivery_listener, router as downloads_router
+from app.developer import DeveloperMode, developer_timer, router as developer_router
+from app.delivery import CloudDelivery, DeliveryService, delivery_runtime
+from app.delivery_admin import router as delivery_admin_router
+from app.downloads import LocalNetworkDelivery, router as downloads_router
+from app.drive_delivery import DriveConnection, GoogleDriveStorage
 from app.i18n import LocalizedError, UiMessage, camera_messages, legacy_messages
+from app.kiosk import KioskMode, kiosk_timer, router as kiosk_router
 from app.media import MEDIA_AREAS, prepare_storage
 from app.photos import router as photos_router
 from app.printing import print_worker, router as printing_router
@@ -32,7 +38,7 @@ log = logging.getLogger("uvicorn.error")
 LOCAL_ORIGINS = {
     f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (4200, 8000)
 }
-SCHEMA_REVISION = "20261129_12"
+SCHEMA_REVISION = "20261203_16"
 
 
 def error_response(status: int, detail: str, messages: list[UiMessage] | None = None,
@@ -47,7 +53,7 @@ def error_response(status: int, detail: str, messages: list[UiMessage] | None = 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     engine = make_engine(settings)
-    camera = Camera(settings.camera_enabled)
+    camera = CameraManager(settings.camera_enabled, settings.data_root, settings.camera_ffmpeg_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -56,21 +62,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except OSError:
             log.error("Cannot prepare the configured photo storage.")
         log.info("Photo booth started.")
+        camera.start()
+        app.state.developer.reset()
         try:
-            async with delivery_listener(settings, app.state.db) as base:
-                app.state.download_base = base
-                async with (print_worker(settings, app.state.db),
+            async with delivery_runtime(app.state.qr_delivery, app):
+                async with (print_worker(settings, app.state.db, app.state.developer),
                             creative_worker(settings, app.state.db, app.state.creative_queue),
-                            ai_worker(settings, app.state.db, app.state.ai_wake)):
+                            ai_worker(settings, app.state.db, app.state.ai_wake),
+                            developer_timer(app.state.developer), kiosk_timer(app.state.kiosk)):
                     yield
         finally:
+            app.state.drive_connection.close()
             camera.close()
             engine.dispose()
             log.info("Photo booth stopped.")
 
     app = FastAPI(title="Local Photo Booth", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.db = sessionmaker(engine, expire_on_commit=False)
+    app.state.kiosk = KioskMode(settings)
+    app.state.db = sessionmaker(engine, expire_on_commit=False, info={"kiosk": app.state.kiosk})
+    app.state.developer = DeveloperMode(settings, app.state.db)
+    app.state.kiosk.on_lock = app.state.developer.reset
+    connection = DriveConnection(settings, lambda account: app.state.qr_delivery.accept_account(account))
+    app.state.drive_connection = connection
+    app.state.qr_delivery = DeliveryService(settings, app.state.db, app.state.developer, GoogleDriveStorage(connection))
+    app.state.qr_delivery.providers = {"local": LocalNetworkDelivery(), "google-drive": CloudDelivery(app.state.qr_delivery)}
     app.state.settings = settings
     app.state.login_throttle = LoginThrottle()
     app.state.camera = camera
@@ -142,10 +158,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sessions_router)
     app.include_router(photos_router)
     app.include_router(downloads_router)
+    app.include_router(delivery_admin_router)
     app.include_router(printing_router)
     app.include_router(creative_router)
     app.include_router(legacy_effect_router)
     app.include_router(admin_router)
+    app.include_router(kiosk_router)
+    app.include_router(developer_router)
     index = settings.frontend_dir / "index.html"
     if index.is_file():
         def spa():

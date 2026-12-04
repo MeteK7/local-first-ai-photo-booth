@@ -19,7 +19,7 @@ ENDPOINT = "https://generativelanguage.googleapis.com/v1/models/{model}:generate
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 PRINT_SIZES = {"3:2": (1800, 1200), "2:3": (1200, 1800)}
 IDENTITY_INSTRUCTIONS = (
-    "Edit only the person in the supplied photograph. Keep the person's face, identity, skin tone, "
+    "Edit the supplied photograph according to the requested theme. Keep the person's face, identity, skin tone, "
     "age and expression recognisable. Preserve facial features and natural skin texture. "
     "Never imitate any other real or famous person's likeness. Use an original fictional design, "
     "without celebrity references, logos or copyrighted characters. Keep the face unobstructed "
@@ -142,11 +142,15 @@ def print_image(source: bytes, aspect_ratio: str) -> bytes:
 class MockProvider:
     name, sends_photo = "mock", False
 
-    def __init__(self, delay: float = .8):
-        self.delay = delay
+    def __init__(self, delay: float = .8, outcome: str = "success"):
+        self.delay, self.outcome = delay, outcome
 
     async def generate(self, photo, prompt, aspect_ratio, model, image_size, timeout):
+        if self.outcome == "timeout":
+            await asyncio.sleep(timeout + 1)
         await asyncio.sleep(min(self.delay, timeout))
+        if self.outcome in ("failure", "refusal"):
+            raise AIFailure("refused" if self.outcome == "refusal" else "failed")
         # Bundled offline sample, intentionally never a customer's generated likeness.
         sample = Path(__file__).parent / "assets" / "motion-study-sample.jpg"
         with Image.open(sample) as image:

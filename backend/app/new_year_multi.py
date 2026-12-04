@@ -78,11 +78,10 @@ WINDOWS = {
         PhotoWindow(2, ((82, 908), (489, 859), (532, 1221), (130, 1268)),
                     preserve=(((185, 1217), (197, 1221), (212, 1230), (219, 1246), (216, 1260),
                                (204, 1273), (178, 1276), (159, 1264), (151, 1250), (155, 1233), (170, 1222)),)),
-        # The strip reprises the three large portraits and adds the fourth capture.
+        # The strip repeats the three captures; its bottom 2027 panel stays decorative.
         PhotoWindow(0, ((864, 583), (991, 607), (969, 708), (841, 686))),
         PhotoWindow(1, ((839, 700), (966, 723), (948, 826), (818, 802))),
         PhotoWindow(2, ((815, 817), (945, 840), (925, 943), (795, 919))),
-        PhotoWindow(3, ((792, 934), (921, 957), (901, 1060), (772, 1036))),
     ),
     NewYearTemplate.SPARKLE_SEASON: tuple(
         PhotoWindow(index, ((528, top), (998, top), (998, bottom), (528, bottom)))
@@ -145,6 +144,10 @@ WINDOWS = {
         PhotoWindow(3, ((806, 621), (1410, 528), (1320, 877), (664, 930))),
     ),
 }
+
+LEGACY_PARTY_WINDOWS = WINDOWS[NewYearTemplate.PARTY_AFTER_DARK] + (
+    PhotoWindow(3, ((792, 934), (921, 957), (901, 1060), (772, 1036))),
+)
 
 
 def artwork_path(template: NewYearTemplate) -> Path:
@@ -219,9 +222,12 @@ def _compose(sources: Sequence[Path | Image.Image], plan: NewYearPlan, *, previe
     if len(sources) != plan.count:
         raise ValueError("The number of originals must match the capture plan")
     canvas_size = artwork_size(plan.template)
-    with Image.open(artwork_path(plan.template), formats=("PNG",)) as overlay, \
+    legacy_party = plan.template == NewYearTemplate.PARTY_AFTER_DARK and plan.version == 1
+    path = ARTWORK / "new-year-multi-party-after-dark-v1.png" if legacy_party else artwork_path(plan.template)
+    windows = LEGACY_PARTY_WINDOWS if legacy_party else WINDOWS[plan.template]
+    with Image.open(path, formats=("PNG",)) as overlay, \
             Image.new("RGB", canvas_size, "white") as canvas:
-        for window in WINDOWS[plan.template]:
+        for window in windows:
             window = placement_window(plan.template, window)
             tl, tr, br, bl = window.corners
             size = round((dist(tl, tr) + dist(bl, br)) / 2), round((dist(tl, bl) + dist(tr, br)) / 2)
