@@ -669,5 +669,13 @@
   "birthday.photo-strip": "Birthday Ribbon",
   "birthday.neon": "Birthday After Dark",
   "birthday.cheerful": "Cheerful Birthday",
-  "birthday.refresh": "Refresh preview"
+  "birthday.refresh": "Refresh preview",
+  "studio.treatment.birthday-cake.name": "Birthday Cake",
+  "studio.treatment.birthday-cake.description": "A birthday celebration around your photograph.",
+  "studio.treatment.birthday-colorful.name": "Colorful Birthday",
+  "studio.treatment.birthday-colorful.description": "A birthday celebration around your photograph.",
+  "studio.treatment.birthday-burgundy.name": "Burgundy Birthday",
+  "studio.treatment.birthday-burgundy.description": "A birthday celebration around your photograph.",
+  "studio.treatment.birthday-collage.name": "Birthday Collage",
+  "studio.treatment.birthday-collage.description": "A birthday celebration around your photograph."
 }

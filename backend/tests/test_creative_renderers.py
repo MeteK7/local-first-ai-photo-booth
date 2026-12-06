@@ -60,7 +60,7 @@ def test_compositions_fit_photo_paper_and_strip_camera_metadata(size, orientatio
                             or (CATALOG[name].category == "frame" and name.endswith("-portrait")))
                 if name == "hazar-station-portrait":
                     expected = (1056, 1429)
-                elif CATALOG[name].category == "new-year-frame":
+                elif CATALOG[name].category in ("new-year-frame", "birthday-frame"):
                     with Image.open(ARTWORK / f"{name}.png") as artwork:
                         expected = artwork.size
                 else:

@@ -16,6 +16,7 @@ interface DisplayPhoto {
 }
 
 const frameCollections = [
+  { category: 'birthday-frame', label: 'birthday.collection', optionsId: 'studio-birthday-options' },
   { category: 'frame', label: 'studio.hazarFrames', optionsId: 'studio-hazar-options' },
   { category: 'new-year-frame', label: 'studio.newYearFrames', optionsId: 'studio-new-year-options' },
 ] as const;

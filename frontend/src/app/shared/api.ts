@@ -209,7 +209,7 @@ export interface CreativeTreatment {
   id: string;
   name: string;
   description: string;
-  category?: 'treatment' | 'frame' | 'new-year-frame';
+  category?: 'treatment' | 'frame' | 'new-year-frame' | 'birthday-frame';
   result: CreativeResult | null;
   preview?: string | null;
   preview_width?: number | null;

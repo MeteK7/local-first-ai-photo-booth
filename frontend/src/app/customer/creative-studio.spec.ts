@@ -76,6 +76,23 @@ async function setUp(prepared: PreparedTreatment[] | Promise<PreparedTreatment[]
 }
 
 describe('Creative Studio', () => {
+  it('shows all four single-shot birthday frames and delivers the selected creative result', async () => {
+    const { fixture, http, element, button, completeTreatment, prepare } = await setUp();
+    fixture.componentInstance.treatments.update(items => [...items, ...['cake', 'colorful', 'burgundy', 'collage'].map(id => ({
+      id: 'birthday-' + id, name: id, description: '', category: 'birthday-frame' as const, result: null,
+      preview: '/birthday-' + id + '.jpg', preview_width: ['burgundy','collage'].includes(id) ? 270 : 360,
+      preview_height: ['burgundy','collage'].includes(id) ? 360 : 240,
+    }))]);
+    fixture.detectChanges();
+    button('Happy Birthday').click(); fixture.detectChanges();
+    expect(element.querySelectorAll('#studio-birthday-options .studio-frame-template')).toHaveLength(4);
+    expect(prepare).toHaveBeenCalledWith(expect.anything(), 'birthday-frame');
+    await completeTreatment('birthday-burgundy', 'birthday-result');
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/creative/birthday-result/preview');
+    expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(photos + '/creative/birthday-result/download');
+    http.verify(); fixture.destroy();
+  });
+
   it('keeps a completed selection when an older background preparation response arrives', async () => {
     let finish!: (results: PreparedTreatment[]) => void;
     const pending = new Promise<PreparedTreatment[]>(resolve => { finish = resolve; });

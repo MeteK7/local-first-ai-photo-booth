@@ -279,7 +279,7 @@ def composed(renderer: Callable[[Image.Image, Random, Locale], Image.Image]) -> 
     return from_jpeg
 
 
-TreatmentCategory = Literal["treatment", "frame", "new-year-frame"]
+TreatmentCategory = Literal["treatment", "frame", "new-year-frame", "birthday-frame"]
 
 
 @dataclass(frozen=True)
@@ -342,6 +342,18 @@ for artwork in (
         description=translate(f"{key}.description"),
         renderer=composed(partial(new_year_frame, artwork=artwork)),
         category="new-year-frame",
+        frame_size=size,
+    )
+
+
+from app.birthday_single import DESIGNS as BIRTHDAY_DESIGNS, birthday_frame
+for artwork, size in BIRTHDAY_DESIGNS.items():
+    key = f"studio.treatment.{artwork}"
+    CATALOG[artwork] = Treatment(
+        name=translate(f"{key}.name"),
+        description=translate(f"{key}.description"),
+        renderer=composed(partial(birthday_frame, artwork=artwork)),
+        category="birthday-frame",
         frame_size=size,
     )
 

@@ -669,5 +669,13 @@
   "birthday.photo-strip": "Doğum Günü Kurdelesi",
   "birthday.neon": "Gece Kutlaması",
   "birthday.cheerful": "Neşeli Kutlama",
-  "birthday.refresh": "Önizlemeyi yenile"
+  "birthday.refresh": "Önizlemeyi yenile",
+  "studio.treatment.birthday-cake.name": "Doğum Günü Pastası",
+  "studio.treatment.birthday-cake.description": "Fotoğrafınızın etrafında bir doğum günü kutlaması.",
+  "studio.treatment.birthday-colorful.name": "Renkli Doğum Günü",
+  "studio.treatment.birthday-colorful.description": "Fotoğrafınızın etrafında bir doğum günü kutlaması.",
+  "studio.treatment.birthday-burgundy.name": "Bordo Doğum Günü",
+  "studio.treatment.birthday-burgundy.description": "Fotoğrafınızın etrafında bir doğum günü kutlaması.",
+  "studio.treatment.birthday-collage.name": "Doğum Günü Kolajı",
+  "studio.treatment.birthday-collage.description": "Fotoğrafınızın etrafında bir doğum günü kutlaması."
 }
