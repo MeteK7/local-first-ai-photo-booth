@@ -647,8 +647,8 @@ def test_creative_results_are_local_and_deliver_the_selected_jpeg(settings, monk
             ids.append(result["id"])
             jpeg = owner.get(f"{STUDIO}/{result['id']}/preview").raise_for_status().content
             if treatment == "film-frame":
-                assert jpeg == render(treatment, 1, original, source, "tr")
-                assert jpeg != render(treatment, 1, original, source, "en")
+                assert jpeg == render(treatment, CATALOG[treatment].version, original, source, "tr")
+                assert jpeg != render(treatment, CATALOG[treatment].version, original, source, "en")
             assert owner.get(f"{STUDIO}/{result['id']}/download").raise_for_status().content == jpeg
             assert other.get(f"{STUDIO}/{result['id']}/download").status_code == 404
             outputs.append(jpeg)
@@ -700,10 +700,10 @@ def test_cozy_winter_restoration_refreshes_the_previous_render_version(settings)
         assert queued.status_code == 202 and queued.json()["id"] != str(previous_id)
         result = wait_for_result(owner, source, name, "completed")
         with app.state.db() as db:
-            assert db.get(CreativeResult, UUID(result["id"])).version == CATALOG[name].version == 2
+            assert db.get(CreativeResult, UUID(result["id"])).version == CATALOG[name].version > 1
             assert db.get(CreativeResult, previous_id).version == 1
         restored = owner.get(f"{STUDIO}/{result['id']}/download").raise_for_status().content
-        assert restored == render(name, 2, original, source)
+        assert restored == render(name, CATALOG[name].version, original, source)
         assert asset_path(settings.data_root, "processed", previous_id).read_bytes() == original
 
 

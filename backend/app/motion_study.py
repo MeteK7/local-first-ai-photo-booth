@@ -6,8 +6,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Sequence
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
+from app.composition import compose
 from app.filmstrip import FrameBox, GRID_HEIGHT, GRID_WIDTH, print_jpeg
 from app.i18n import DEFAULT_LOCALE, LOCALES, Locale, artwork_font, translate
 from app.multi_photo import MotionStudyLayout
@@ -110,7 +111,8 @@ def _cut_mask(size: tuple[int, int], cut: tuple[tuple[float, float], ...]) -> Im
         return mask.resize(size, Image.Resampling.LANCZOS)
 
 
-def _place_panel(canvas: Image.Image, source: Path | Image.Image, panel: Panel, layout: MotionStudyLayout) -> None:
+def _place_panel(canvas: Image.Image, source: Path | Image.Image, panel: Panel, layout: MotionStudyLayout,
+                 foreground: list[Panel]) -> None:
     x, y, width, height = panel.box()
     left, top, right, bottom = 0, 0, 0, 0
     if layout == MotionStudyLayout.CONTACT_STACK:
@@ -124,10 +126,23 @@ def _place_panel(canvas: Image.Image, source: Path | Image.Image, panel: Panel, 
             source = images.enter_context(Image.open(source, formats=("JPEG",)))
             ImageOps.exif_transpose(source, in_place=True)
         rgb = images.enter_context(source.convert("RGB"))
-        crop = images.enter_context(ImageOps.fit(rgb, photo_size, Image.Resampling.LANCZOS, centering=(.5, .22)))
         tile = images.enter_context(Image.new("RGBA", (width, height), MOTION_DESIGNS[layout].matte))
         inner_cut = panel.cut if layout == MotionStudyLayout.CONTACT_STACK else ()
         inner_mask = images.enter_context(_cut_mask(photo_size, inner_cut))
+        # Project the silhouettes of all later cards back into local photo coordinates.
+        aperture = images.enter_context(_cut_mask(photo_size, panel.cut))
+        if foreground and layout != MotionStudyLayout.MATCH_CUT:
+            clear = images.enter_context(Image.new("L", canvas.size, 255))
+            for card in foreground:
+                px, py, pw, ph = card.box()
+                outline = images.enter_context(_cut_mask((pw, ph), card.cut))
+                shape = images.enter_context(outline.rotate(-card.angle, expand=True))
+                clear.paste(0, (px + (pw - shape.width) // 2, py + (ph - shape.height) // 2), shape)
+            if panel.angle:
+                clear = images.enter_context(clear.rotate(panel.angle, center=(x + width / 2, y + height / 2)))
+            local = images.enter_context(clear.crop((x + left, y + top, x + width - right, y + height - bottom)))
+            aperture = images.enter_context(ImageChops.multiply(aperture, local))
+        crop = images.enter_context(compose(rgb, photo_size, aperture, paper=MOTION_DESIGNS[layout].matte))
         tile.paste(crop, (left, top), inner_mask)
         tile.putalpha(images.enter_context(_cut_mask(tile.size, panel.cut)))
         if panel.angle:
@@ -159,8 +174,9 @@ def _compose(sources: Sequence[Path | Image.Image], layout: MotionStudyLayout, l
             draw.line((1683, 1101, 1710, 1101), fill=design.ink, width=3)
             draw.line([(1702, 1094), (1710, 1101), (1702, 1108)], fill=design.ink, width=3)
 
-        for source, panel in sorted(zip(sources, panels, strict=True), key=lambda item: item[1].layer):
-            _place_panel(canvas, source, panel, layout)
+        layers = sorted(zip(sources, panels, strict=True), key=lambda item: item[1].layer)
+        for index, (source, panel) in enumerate(layers):
+            _place_panel(canvas, source, panel, layout, [item[1] for item in layers[index + 1:]])
         if preview:
             with canvas.resize((720, 480), Image.Resampling.LANCZOS) as thumbnail:
                 return print_jpeg(thumbnail)

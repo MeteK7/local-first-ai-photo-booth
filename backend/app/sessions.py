@@ -143,14 +143,14 @@ def multi_photo_studio(request: Request):
         "counts": list(range(MIN_FRAMES, MAX_FRAMES + 1)),
         "new_year": [
             {"id": template, "default_plan": NewYearPlan(template=template, count=template.count),
-             "preview": f"/api/sessions/multi-photo-studio/new-year/{template}/preview",
+             "preview": f"/api/sessions/multi-photo-studio/new-year/{template}/preview?v=10",
              "size": "6 × 4 in" if new_year_print_size(template)[0] > new_year_print_size(template)[1] else "4 × 6 in",
              "preview_width": preview_size(template)[0], "preview_height": preview_size(template)[1]}
             for template in NewYearTemplate
         ],
         "motion_layouts": [
             {"id": layout, "name": design.name, "description": design.description, "counts": layout.counts,
-             "previews": {count: f"/api/sessions/multi-photo-studio/motion-study/{layout}/{count}/preview"
+             "previews": {count: f"/api/sessions/multi-photo-studio/motion-study/{layout}/{count}/preview?v=10"
                           for count in layout.counts}}
             for layout, design in MOTION_DESIGNS.items()
         ],

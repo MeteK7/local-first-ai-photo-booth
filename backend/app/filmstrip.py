@@ -6,6 +6,7 @@ from typing import Sequence
 
 from PIL import Image, ImageOps
 
+from app.composition import compose
 from app.multi_photo import DEFAULT_PLAN, SignatureStripPlan, StripLayout
 
 FrameBox = tuple[int, int, int, int]
@@ -49,18 +50,12 @@ def frame_boxes(plan: SignatureStripPlan) -> list[FrameBox]:
 
 
 def paste_frame(canvas: Image.Image, path: Path, box: FrameBox, *,
-                padding: str = "#ececf1", legacy_crop: bool = False) -> None:
+                padding: str = "#ececf1") -> None:
     x, y, width, height = box
     with Image.open(path, formats=("JPEG",)) as image:
         ImageOps.exif_transpose(image, in_place=True)
-        with image.convert("RGB") as rgb:
-            ratio = (rgb.width / rgb.height) / (width / height)
-            if not legacy_crop and min(ratio, 1 / ratio) < 2 / 3:
-                with ImageOps.pad(rgb, (width, height), Image.Resampling.LANCZOS, color=padding) as frame:
-                    canvas.paste(frame, (x, y))
-            else:
-                with ImageOps.fit(rgb, (width, height), Image.Resampling.LANCZOS) as frame:
-                    canvas.paste(frame, (x, y))
+        with image.convert("RGB") as rgb, compose(rgb, (width, height), paper=padding) as frame:
+            canvas.paste(frame, (x, y))
 
 
 def print_jpeg(canvas: Image.Image) -> bytes:
@@ -74,5 +69,5 @@ def render_filmstrip(originals: Sequence[Path], plan: SignatureStripPlan = DEFAU
         raise ValueError("The number of originals must match the capture plan")
     with Image.new("RGB", dimensions(plan.layout), "white") as canvas:
         for path, box in zip(originals, frame_boxes(plan), strict=True):
-            paste_frame(canvas, path, box, legacy_crop=plan == DEFAULT_PLAN)
+            paste_frame(canvas, path, box)
         return print_jpeg(canvas)
