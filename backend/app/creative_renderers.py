@@ -9,8 +9,9 @@ from random import Random
 from typing import Literal
 from uuid import UUID
 
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
 
+from app.composition import compose, mark_interior
 from app.i18n import DEFAULT_LOCALE, Locale, artwork_font, translate
 
 IMAGE_LIMIT = 32 * 1024 * 1024
@@ -90,9 +91,8 @@ def detail_regions(image: Image.Image, tile: tuple[int, int]) -> list[tuple[int,
 def paste_framed(canvas: Image.Image, source: Image.Image, box: tuple[int, int, int, int], *, crop=False) -> None:
     x, y, width, height = box
     ImageDraw.Draw(canvas).rectangle((x, y, x + width - 1, y + height - 1), fill="#c4c0b4")
-    operation = ImageOps.fit if crop else ImageOps.pad
-    args = {} if crop else {"color": "#191d21"}
-    with operation(source, (width - 4, height - 4), RESAMPLE, **args) as framed:
+    size = width - 4, height - 4
+    with (ImageOps.fit(source, size, RESAMPLE) if crop else compose(source, size, paper="#191d21")) as framed:
         canvas.paste(framed, (x + 2, y + 2))
 
 
@@ -150,10 +150,8 @@ def parallel_portrait(image: Image.Image, _rng: Random, _locale: Locale = DEFAUL
     canvas = Image.new("RGB", PRINT_LANDSCAPE, "#13171d")
     # Both panels share the same framing. A narrow diagonal splice links the two views.
     size = (870, 1088)
-    with (ImageOps.contain(image, size, RESAMPLE) as source, source.convert("L") as gray,
-          silver_portrait(gray) as silver, chromatic_relief(source, gray) as relief,
-          ImageOps.pad(silver, size, RESAMPLE, color="#22262c") as left,
-          ImageOps.pad(relief, size, RESAMPLE, color="#192334") as right,
+    with (compose(image, size) as source, source.convert("L") as gray,
+          silver_portrait(gray) as left, chromatic_relief(source, gray) as right,
           Image.new("L", size) as seam):
         canvas.paste(left, (48, 56))
         ImageDraw.Draw(seam).polygon(((30, 0), (869, 0), (869, 1087), (4, 1087)), fill=255)
@@ -165,17 +163,10 @@ def parallel_portrait(image: Image.Image, _rng: Random, _locale: Locale = DEFAUL
 def film_frame(image: Image.Image, rng: Random, locale: Locale = DEFAULT_LOCALE) -> Image.Image:
     width, height = 1696, 710  # 2.39:1 image window within a 6×4 matte.
     canvas = Image.new("RGB", PRINT_LANDSCAPE, "#171b20")
-    with ImageOps.autocontrast(image, cutoff=.6) as contrast, contrast.convert("L") as gray:
-        with ImageOps.colorize(gray, "#192534", "#f4e2c7") as grade, Image.blend(contrast, grade, .31) as graded:
-            if graded.width / graded.height >= 1.35:
-                frame = ImageOps.fit(graded, (width, height), RESAMPLE, centering=(.5, .42))
-            else:
-                with (ImageOps.fit(graded, (width, height), RESAMPLE) as crop,
-                      crop.filter(ImageFilter.GaussianBlur(38)) as surround):
-                    frame = ImageEnhance.Brightness(surround).enhance(.58)
-                with ImageOps.contain(graded, (width, height), RESAMPLE) as subject:
-                    frame.paste(subject, ((width - subject.width) // 2, (height - subject.height) // 2))
-            with frame, Image.frombytes("L", (width, height), rng.randbytes(width * height)) as noise:
+    with (compose(image, (width, height), paper="#171b20") as crop,
+          ImageOps.autocontrast(crop, cutoff=.6) as contrast, contrast.convert("L") as gray):
+        with ImageOps.colorize(gray, "#192534", "#f4e2c7") as grade, Image.blend(contrast, grade, .31) as frame:
+            with Image.frombytes("L", (width, height), rng.randbytes(width * height)) as noise:
                 with noise.point([125 + value * 7 // 256 for value in range(256)]).convert("RGB") as grain:
                     with ImageChops.add(frame, grain, offset=-128) as still:
                         canvas.paste(still, (52, 211))
@@ -191,7 +182,7 @@ def station_portrait_layers(source: Image.Image) -> tuple[Image.Image, Image.Ima
     ) as opaque:
         with opaque.filter(ImageFilter.MedianFilter(5)) as silhouette:
             # Find the enclosed photo window using the original inner contour.
-            ImageDraw.floodfill(silhouette, (source.width // 2, source.height // 2), 128)
+            mark_interior(silhouette)
             with silhouette.point(lambda value: 255 if value == 128 else 0) as interior:
                 opening = interior.filter(ImageFilter.MaxFilter(7))
             # Keep the real edge's antialiasing and drop stray alpha beyond it.
@@ -208,11 +199,11 @@ def station_portrait(image: Image.Image, _rng: Random, _locale: Locale) -> Image
         artwork, opening = station_portrait_layers(source)
     with artwork, opening:
         bounds = artwork.getbbox(alpha_only=True)
-        left, top, right, bottom = opening.getbbox()
         with (Image.new("RGBA", artwork.size, "white") as panel,
-              ImageOps.fit(image, (right - left, bottom - top), RESAMPLE) as photo,
-              opening.crop((left, top, right, bottom)) as aperture):
-            panel.paste(photo, (left, top), aperture)
+              ImageOps.invert(artwork.getchannel("A")) as clear,
+              ImageChops.multiply(opening, clear) as aperture,
+              compose(image, artwork.size, aperture) as photo):
+            panel.paste(photo, (0, 0), opening)
             panel.alpha_composite(artwork)
             # Trim the empty perimeter at native resolution, retaining every
             # visible pixel and letting the printer fit the result to the paper.
@@ -234,12 +225,19 @@ def branded_frame(image: Image.Image, _rng: Random, _locale: Locale, *,
             (first, last, top_height, height - top_height - bottom_height),
             (last, overlay.height, height - bottom_height, bottom_height),
         )
-        with ImageOps.fit(image, size, RESAMPLE) as photo, photo.convert("RGBA") as canvas:
+        with Image.new("RGBA", size) as canvas:
             for source_top, source_bottom, target_top, target_height in sections:
                 with overlay.crop((0, source_top, overlay.width, source_bottom)) as band:
                     with band.resize((width, target_height), RESAMPLE) as fitted:
                         canvas.alpha_composite(fitted, (0, target_top))
-            return canvas.convert("RGB")
+            return through_artwork(image, canvas)
+
+
+def through_artwork(image: Image.Image, artwork: Image.Image, *, rule=None) -> Image.Image:
+    with artwork.getchannel("A") as alpha, ImageOps.invert(alpha) as aperture:
+        photo = compose(image, artwork.size, aperture, rule=rule)
+        photo.paste(artwork, mask=alpha)
+        return photo
 
 
 def place_photo_in_black_opening(artwork: Image.Image, photo: Image.Image) -> Image.Image:
@@ -248,34 +246,25 @@ def place_photo_in_black_opening(artwork: Image.Image, photo: Image.Image) -> Im
         with ImageChops.lighter(warm, blue) as peak, peak.point(lambda value: 0 if value <= 12 else 255) as edges:
             # Key only the dark region connected to the center. The night sky
             # and the dark details in the artwork keep their original colors.
-            ImageDraw.floodfill(edges, (artwork.width // 2, artwork.height // 2), 128)
+            mark_interior(edges)
             with (edges.point(lambda value: 255 if value == 128 else 0) as opening,
                   opening.filter(ImageFilter.MaxFilter(9)) as bleed,
                   bleed.filter(ImageFilter.GaussianBlur(2)) as feather,
                   peak.point(lambda value: min(255, max(0, (48 - value) * 255 // 44))) as transmission,
                   ImageChops.multiply(feather, transmission) as mask,
                   Image.new("RGB", artwork.size) as black,
-                  Image.composite(photo, black, mask) as visible_photo):
+                  compose(photo, artwork.size, mask) as fitted,
+                  Image.composite(fitted, black, mask) as visible_photo):
                 # The supplied RGB art already includes the glow against black.
                 return ImageChops.add(artwork, visible_photo)
 
 
 def new_year_frame(image: Image.Image, _rng: Random, _locale: Locale, *, artwork: str) -> Image.Image:
     with Image.open(ARTWORK / f"{artwork}.png", formats=("PNG",)) as overlay:
-        if box := NEW_YEAR_PHOTO_BOXES.get(artwork):
-            left, top, right, bottom = box
-            # Center the subject in the off-center aperture rather than behind the greeting.
-            with (Image.new("RGBA", overlay.size, "white") as background,
-                  ImageOps.fit(image, (right - left, bottom - top), RESAMPLE, centering=(.5, .35)) as photo):
-                background.paste(photo, (left, top))
-                background.alpha_composite(overlay)
-                return background.convert("RGB")
-        # Keep headroom from the source when fitting a wide layout with a decorated header.
-        with ImageOps.fit(image, overlay.size, RESAMPLE, centering=(.5, 0)) as photo:
-            if overlay.mode == "RGBA":
-                with photo.convert("RGBA") as background, Image.alpha_composite(background, overlay) as result:
-                    return result.convert("RGB")
-            return place_photo_in_black_opening(overlay, photo)
+        if overlay.mode == "RGBA":
+            rule = "#f1b953" if artwork == "new-year-new-horizons-portrait" else None
+            return through_artwork(image, overlay, rule=rule)
+        return place_photo_in_black_opening(overlay, image)
 
 
 def composed(renderer: Callable[[Image.Image, Random, Locale], Image.Image]) -> Callable[[bytes, UUID, Locale], bytes]:
@@ -298,7 +287,7 @@ class Treatment:
     name: str
     description: str
     renderer: Callable[[bytes, UUID, Locale], bytes]
-    version: int = 1
+    version: int = 10
     category: TreatmentCategory = "treatment"
     frame_size: tuple[int, int] | None = None
 
@@ -311,12 +300,11 @@ CATALOG = {
     "film-frame": Treatment("The Film Frame", "A widescreen still with film grain and a clean matte.",
                             composed(film_frame)),
     "classic-filter": Treatment("Classic Filter", "Warm highlights and cool shadows for a film-style finish.",
-                                classic_filter),
+                                classic_filter, version=1),
     "hazar-station-portrait": Treatment(
         name=translate("studio.treatment.hazar-station-portrait.name"),
         description=translate("studio.treatment.hazar-station-portrait.description"),
         renderer=composed(station_portrait),
-        version=5,
         category="frame",
         frame_size=(1056, 1429),
     ),
@@ -353,7 +341,6 @@ for artwork in (
         name=translate(f"{key}.name"),
         description=translate(f"{key}.description"),
         renderer=composed(partial(new_year_frame, artwork=artwork)),
-        version=2 if artwork in {"new-year-cozy-winter-landscape", "new-year-fireworks-portrait"} else 1,
         category="new-year-frame",
         frame_size=size,
     )
@@ -381,11 +368,7 @@ def frame_preview(treatment: str) -> bytes:
     recipe = CATALOG[treatment]
     with Image.open(ARTWORK / "motion-study-sample.jpg") as sample, \
             sample.crop((0, 0, sample.width // 3, sample.height // 2)) as portrait, BytesIO() as source:
-        # The Hazar brand panels surround a smaller aperture. Position the
-        # demonstration portrait inside that aperture so its face stays visible.
-        top = round(portrait.height * (.7 if size[0] < size[1] else .55)) if recipe.category == "frame" else 0
-        with ImageOps.expand(portrait, border=(0, top, 0, 0), fill=portrait.getpixel((0, 0))) as prepared:
-            prepared.save(source, "JPEG", quality=94)
+        portrait.save(source, "JPEG", quality=94)
         rendered = render(treatment, recipe.version, source.getvalue(), UUID(int=0))
     with Image.open(BytesIO(rendered)) as composition, composition.resize(size, RESAMPLE) as thumbnail, \
             BytesIO() as output:

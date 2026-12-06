@@ -21,9 +21,21 @@
 .lookbook .theme-card { position: relative; min-inline-size: 0; min-block-size: 240px; padding: 0; border: 2px solid #5b6874; background: #202a35; color: inherit; overflow: hidden; display: flex; flex-direction: column; text-align: start; transition: transform 180ms ease; }
 .theme-card:hover:enabled { transform: translateY(-3px); }
 .lookbook .theme-card[aria-pressed="true"] { border-color: var(--paper); box-shadow: 0 0 0 2px var(--paper); }
-.theme-photo { display: block; position: relative; min-block-size: 0; flex: 1; overflow: hidden; background: #253740; }
-.theme-photo img { position: absolute; inset: 0; display: block; inline-size: 100%; block-size: 100%; object-fit: contain; object-position: center; }
-.theme-photo img.red-carpet-portrait { object-fit: cover; object-position: center top; transform: scale(1.1); transform-origin: center top; }
+.theme-photo { display: block; position: relative; min-block-size: 0; flex: 1; overflow: hidden; background: #253740; container-type: size; }
+.theme-photo img { position: absolute; inset: 0; display: block; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center; }
+.theme-photo img.theme-portrait {
+  /* 75% of the previous Red-carpet headroom at the reference frame size. */
+  --target-headroom: 7.4cqh;
+  --covered-height: max(100cqh, calc(100cqw * var(--portrait-proportions)));
+  --zoom: 1;
+  /* Stay within the source image when the target needs more room than the crop allows. */
+  object-position: center clamp(
+    calc(100cqh / var(--zoom) - var(--covered-height)),
+    calc(var(--target-headroom) / var(--zoom) - var(--covered-height) * var(--portrait-crown)),
+    0px
+  );
+}
+.theme-photo img.red-carpet-portrait { --zoom: 1.1; transform: scale(var(--zoom)); transform-origin: center top; }
 .sample-unavailable { display: grid; place-content: center; block-size: 100%; padding: 24px; text-align: center; color: var(--muted); }
 .theme-selected { position: absolute; inset: 12px 12px auto auto; border-radius: 5px; padding: 7px 12px; background: var(--paper); color: #242a2e; font-size: 18px; }
 .theme-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 96px; min-block-size: 96px; padding: 16px 18px; font-size: 25px; line-height: 1.25; }

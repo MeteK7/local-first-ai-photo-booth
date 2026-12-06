@@ -3,12 +3,13 @@
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from math import dist
+from math import ceil, hypot
 from pathlib import Path
 from typing import Sequence
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
+from app.composition import compose
 from app.filmstrip import print_jpeg
 from app.multi_photo import NewYearPlan, NewYearTemplate
 
@@ -26,9 +27,6 @@ ARTWORK_SIZES = {
 ALPHA_CUTOUT_TEMPLATES = frozenset((
     NewYearTemplate.RADIANT_WELCOME, NewYearTemplate.HELLO_2027, NewYearTemplate.GLITTERING_WELCOME,
     NewYearTemplate.WELCOME_CELEBRATION, NewYearTemplate.CHAMPAGNE_CHEERS, NewYearTemplate.NEW_YEARS_EVE,
-    NewYearTemplate.BURGUNDY_CELEBRATION, NewYearTemplate.RETRO_CONFETTI, NewYearTemplate.AURORA_CELEBRATION,
-))
-TOP_ALIGNED_TEMPLATES = frozenset((
     NewYearTemplate.BURGUNDY_CELEBRATION, NewYearTemplate.RETRO_CONFETTI, NewYearTemplate.AURORA_CELEBRATION,
 ))
 Point = tuple[int, int]
@@ -200,22 +198,16 @@ def window_mask(window: PhotoWindow, size: tuple[int, int] = ARTWORK_SIZE) -> Im
         return mask.resize(size, Image.Resampling.LANCZOS)
 
 
-def _perspective(corners: Polygon, width: int, height: int) -> tuple[float, ...]:
-    """Map the artwork quadrilateral back into an upright source photograph."""
-    rows = []
-    for (x, y), (u, v) in zip(corners, ((0, 0), (width, 0), (width, height), (0, height)), strict=True):
-        rows.extend(([x, y, 1, 0, 0, 0, -u * x, -u * y, u],
-                     [0, 0, 0, x, y, 1, -v * x, -v * y, v]))
-    for column in range(8):
-        pivot = max(range(column, 8), key=lambda row: abs(rows[row][column]))
-        rows[column], rows[pivot] = rows[pivot], rows[column]
-        divisor = rows[column][column]
-        rows[column] = [value / divisor for value in rows[column]]
-        for row in range(8):
-            if row != column:
-                factor = rows[row][column]
-                rows[row] = [value - factor * term for value, term in zip(rows[row], rows[column], strict=True)]
-    return tuple(row[-1] for row in rows)
+def _upright(corners: Polygon):
+    """Align with the top and bottom edges using rotation only. The cutout defines the silhouette."""
+    tl, tr, br, bl = corners
+    dx, dy = (tr[i] - tl[i] + br[i] - bl[i] for i in (0, 1))
+    length = hypot(dx, dy)
+    c, s = dx / length, dy / length
+    xs, ys = zip(*((c * x + s * y, -s * x + c * y) for x, y in corners))
+    u, v = min(xs) - 2, min(ys) - 2
+    size = ceil(max(xs) - u) + 2, ceil(max(ys) - v) + 2
+    return size, (c, -s, c * u - s * v, s, c, s * u + c * v), (c, s, -u, -s, c, -v)
 
 
 def _compose(sources: Sequence[Path | Image.Image], plan: NewYearPlan, *, preview: bool = False) -> bytes:
@@ -227,20 +219,27 @@ def _compose(sources: Sequence[Path | Image.Image], plan: NewYearPlan, *, previe
     windows = LEGACY_PARTY_WINDOWS if legacy_party else WINDOWS[plan.template]
     with Image.open(path, formats=("PNG",)) as overlay, \
             Image.new("RGB", canvas_size, "white") as canvas:
-        for window in windows:
-            window = placement_window(plan.template, window)
-            tl, tr, br, bl = window.corners
-            size = round((dist(tl, tr) + dist(bl, br)) / 2), round((dist(tl, bl) + dist(tr, br)) / 2)
-            source = sources[window.photo]
-            with (Image.open(source, formats=("JPEG",)) if isinstance(source, Path) else source.copy()) as photo:
-                ImageOps.exif_transpose(photo, in_place=True)
-                with photo.convert("RGB") as rgb, \
-                        ImageOps.fit(rgb, size, Image.Resampling.LANCZOS,
-                                     centering=(.5, 0 if plan.template in TOP_ALIGNED_TEMPLATES else .35)) as crop, \
-                        crop.transform(canvas_size, Image.Transform.PERSPECTIVE,
-                                       _perspective(window.corners, *size), Image.Resampling.BICUBIC) as fitted, \
-                        window_mask(window, canvas_size) as mask:
-                    canvas.paste(fitted, (0, 0), mask)
+        # Work backwards to account for later photos overlapping earlier ones.
+        with ExitStack() as stack:
+            available = stack.enter_context(ImageOps.invert(overlay.getchannel("A")))
+            layers = []
+            for original in reversed(windows):
+                window = placement_window(plan.template, original)
+                size, to_canvas, to_tile = _upright(window.corners)
+                mask = stack.enter_context(window_mask(window, canvas_size))
+                with ImageChops.multiply(available, mask) as visible:
+                    opening = stack.enter_context(visible.transform(
+                        size, Image.Transform.AFFINE, to_canvas, Image.Resampling.BILINEAR))
+                available.paste(0, (0, 0), mask)
+                layers.append((window.photo, mask, opening, to_tile))
+            for index, mask, opening, to_tile in reversed(layers):
+                source = sources[index]
+                with (Image.open(source, formats=("JPEG",)) if isinstance(source, Path) else source.copy()) as photo:
+                    ImageOps.exif_transpose(photo, in_place=True)
+                    with (photo.convert("RGB") as rgb, compose(rgb, opening.size, opening) as crop,
+                          crop.transform(canvas_size, Image.Transform.AFFINE, to_tile,
+                                         Image.Resampling.BICUBIC) as fitted):
+                        canvas.paste(fitted, (0, 0), mask)
         canvas.paste(overlay, (0, 0), overlay.getchannel("A"))
         with canvas.resize(preview_size(plan.template) if preview else print_size(plan.template), Image.Resampling.LANCZOS) as output:
             return print_jpeg(output)

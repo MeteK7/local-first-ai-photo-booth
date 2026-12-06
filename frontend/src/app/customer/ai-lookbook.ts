@@ -6,6 +6,15 @@ import { TestModeBadge } from '../shared/developer-state';
 type Theme = AICatalog['themes'][number];
 type PrintFormat = 'auto' | '3:2' | '2:3';
 
+// Source pixel coordinates for the crown of each bundled Lookbook portrait.
+const themePortraits: Readonly<Partial<Record<string, { asset: string; width: number; height: number; crown: number }>>> = {
+  astronaut: { asset: 'astronaut', width: 414, height: 621, crown: 46 },
+  'red-carpet': { asset: 'lookbook-red-carpet', width: 828, height: 1242, crown: 95 },
+  scientist: { asset: 'scientist', width: 994, height: 1242, crown: 29 },
+  superhero: { asset: 'entry-superhero', width: 850, height: 1242, crown: 104 },
+  'tiny-world': { asset: 'tiny-world', width: 414, height: 621, crown: 12 },
+};
+
 /** Theme selection only. Consent, job ownership and delivery remain with AIPhotography. */
 @Component({
   selector: 'app-ai-lookbook',
@@ -42,7 +51,12 @@ type PrintFormat = 'auto' | '3:2' | '2:3';
           <button type="button" class="theme-card" [attr.aria-label]="theme.names[i18n.locale()]"
                   [attr.aria-pressed]="themeId() === theme.id" [disabled]="locked() || busy()" (click)="themeChange.emit(theme.id)">
             <span class="theme-photo">
-              @if ((failedImages().get(theme.id) ?? 0) < 2) { <img [src]="imageSource(theme)" [class.red-carpet-portrait]="theme.id === 'red-carpet' && !failedImages().has(theme.id)" alt="" (error)="imageFailed(theme.id)"> }
+              @if (portrait(theme.id); as example) {
+                <img [src]="'/assets/ai-examples/' + example.asset + '.webp'" class="theme-portrait"
+                     [style.--portrait-proportions]="example.height / example.width" [style.--portrait-crown]="example.crown / example.height"
+                     [class.red-carpet-portrait]="theme.id === 'red-carpet'" alt="" (error)="imageFailed(theme.id)">
+              }
+              @else if ((failedImages().get(theme.id) ?? 0) < 2) { <img [src]="theme.thumbnail" alt="" (error)="imageFailed(theme.id)"> }
               @else { <span class="sample-unavailable">{{ i18n.text('ai.entry.exampleUnavailable') }}</span> }
               @if (themeId() === theme.id) { <span class="theme-selected" aria-hidden="true">✓ {{ i18n.text('ai.lookbook.selected') }}</span> }
             </span>
@@ -151,13 +165,8 @@ export class AILookbook {
   private readonly originalAttempt = signal(0);
   readonly previewUrl = computed(() => this.originalUrl() + (this.originalAttempt() ? `${this.originalUrl().includes('?') ? '&' : '?'}preview_retry=${this.originalAttempt()}` : ''));
   private readonly originalDialog = viewChild<ElementRef<HTMLDialogElement>>('originalDialog');
-  // Illustrations for the bundled starter themes; selectable themes always come from configuration.
-  private readonly examples = new Set(['astronaut', 'red-carpet', 'scientist', 'superhero', 'tiny-world']);
-
-  imageSource(theme: Theme): string {
-    const example = theme.id === 'superhero' ? 'entry-superhero'
-      : theme.id === 'red-carpet' ? 'lookbook-red-carpet' : theme.id;
-    return this.examples.has(theme.id) && !this.failedImages().has(theme.id) ? `/assets/ai-examples/${example}.webp` : theme.thumbnail;
+  portrait(id: string) {
+    return !this.failedImages().has(id) && Object.hasOwn(themePortraits, id) ? themePortraits[id] : undefined;
   }
   imageFailed(id: string): void {
     this.failedImages.update(previous => new Map(previous).set(id, (previous.get(id) ?? 0) + 1));
