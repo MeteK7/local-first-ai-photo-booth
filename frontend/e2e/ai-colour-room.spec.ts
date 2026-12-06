@@ -364,6 +364,7 @@ test('keeps Time Machine first without selecting a theme until the guest chooses
   await page.goto('/session'); await chooseAI(page);
   const gallery = page.locator('app-ai-lookbook');
   await expect(gallery.locator('.theme-card').first()).toHaveAttribute('aria-label', 'Time Machine');
+  await expect(gallery.locator('.theme-card').first().locator('img')).toHaveCSS('object-fit', 'cover');
   await expect(gallery.locator('.theme-card[aria-pressed="true"]')).toHaveCount(0);
   await expect(gallery.locator('.create-action')).toBeDisabled();
   await expect(gallery.getByRole('slider')).toHaveCount(0);
@@ -401,7 +402,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }
         select: (() => { const r = document.querySelector('app-ai-lookbook select')!.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })(),
         create: (() => { const r = document.querySelector('app-ai-lookbook .create-action')!.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })(),
         original: document.querySelector('app-ai-lookbook .customer-ticket img')!.getBoundingClientRect().width,
-        examples: Array.from(document.querySelectorAll('app-ai-lookbook .theme-photo img')).map(image => ({ fit: getComputedStyle(image).objectFit, portraitCrop: image.classList.contains('red-carpet-portrait'), height: image.getBoundingClientRect().height })),
+        examples: Array.from(document.querySelectorAll('app-ai-lookbook .theme-photo img')).map(image => ({ fit: getComputedStyle(image).objectFit, height: image.getBoundingClientRect().height })),
         controls: Array.from(document.querySelectorAll('app-ai-lookbook button,app-ai-lookbook select,.session-end button')).filter(e => e.checkVisibility()).map(e => { const r = e.getBoundingClientRect(); return { height: r.height, bottom: r.bottom, right: r.right, width: e.clientWidth, scrollWidth: e.scrollWidth }; }),
       }));
       expect(layout.width).toBe(size.width); expect(layout.height).toBeLessThanOrEqual(size.height + 1);
@@ -416,7 +417,22 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }
       expect(Math.abs(layout.select.top - layout.create.top)).toBeLessThanOrEqual(1);
       expect(Math.abs(layout.select.bottom - layout.create.bottom)).toBeLessThanOrEqual(1);
       expect(layout.original).toBeGreaterThanOrEqual(128);
-      for (const example of layout.examples) { expect(example.fit).toBe(example.portraitCrop ? 'cover' : 'contain'); expect(example.height).toBeGreaterThan(120); }
+      for (const example of layout.examples) { expect(example.fit).toBe('cover'); expect(example.height).toBeGreaterThan(120); }
+      const portraits = await gallery.locator('img.theme-portrait').evaluateAll(images => images.map(element => {
+        const image = element as HTMLImageElement;
+        const frame = image.parentElement!.getBoundingClientRect();
+        const imageBox = image.getBoundingClientRect();
+        const coveredHeight = Math.max(imageBox.height, imageBox.width * image.naturalHeight / image.naturalWidth);
+        const style = getComputedStyle(image);
+        const zoom = imageBox.height / frame.height;
+        const cropOffset = parseFloat(style.objectPosition.split(' ').at(-1)!) * zoom;
+        const crown = parseFloat(style.getPropertyValue('--portrait-crown')) * coveredHeight;
+        const target = frame.height * .074;
+        const shortestGap = crown - (coveredHeight - frame.height);
+        return { actual: crown + cropOffset, expected: Math.min(crown, Math.max(shortestGap, target)) };
+      }));
+      expect(portraits).toHaveLength(5);
+      for (const portrait of portraits) expect(Math.abs(portrait.actual - portrait.expected)).toBeLessThan(1);
       await expect(gallery.locator('.customer-ticket small')).toHaveText(language === 'en' ? 'YOUR ORIGINAL PHOTO' : 'ORİJİNAL FOTOĞRAFIN');
       await expect(gallery.locator('.customer-ticket')).not.toContainText('Your original is safe');
       await expect(gallery.locator('.disclosure')).toHaveCount(0);
@@ -446,17 +462,16 @@ test(`live Lookbook gives the full themes priority over the enlarged landscape o
   await expect(gallery).not.toContainText('Fictional theme examples');
   await expect(gallery).not.toContainText('Your original is safe');
   const drawn = await gallery.evaluate(host => {
-    const size = (image: HTMLImageElement) => {
-      const box = image.getBoundingClientRect();
-      const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
-      return { width: image.naturalWidth * scale, height: image.naturalHeight * scale };
-    };
+    const original = host.querySelector<HTMLImageElement>('.customer-ticket img')!;
+    const box = original.getBoundingClientRect();
+    const scale = Math.min(box.width / original.naturalWidth, box.height / original.naturalHeight);
     const select = host.querySelector('select')!.getBoundingClientRect(), create = host.querySelector('.create-action')!.getBoundingClientRect();
-    return { original: size(host.querySelector('.customer-ticket img')!), themes: Array.from(host.querySelectorAll<HTMLImageElement>('.theme-photo img')).map(size),
+    return { original: { width: original.naturalWidth * scale, height: original.naturalHeight * scale },
+      themes: Array.from(host.querySelectorAll('.theme-photo')).map(frame => frame.getBoundingClientRect().height),
       topDifference: Math.abs(select.top - create.top), bottomDifference: Math.abs(select.bottom - create.bottom) };
   });
   expect(drawn.original.width).toBeGreaterThanOrEqual(120);
-  for (const theme of drawn.themes) { expect(theme.height).toBeGreaterThan(250); expect(theme.height).toBeGreaterThan(drawn.original.height); }
+  for (const height of drawn.themes) { expect(height).toBeGreaterThan(250); expect(height).toBeGreaterThan(drawn.original.height); }
   expect(drawn.topDifference).toBeLessThanOrEqual(1); expect(drawn.bottomDifference).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath(`lookbook-live-${screen.width}.png`) });
   await page.locator('.session-experiences').click();
@@ -478,6 +493,7 @@ test('Lookbook respects configured themes and survives failed sample and origina
   const gallery = page.locator('app-ai-lookbook'); await expect(gallery.locator('.theme-card')).toHaveCount(2);
   await expect(gallery.getByRole('button', { name: 'A custom theme', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(gallery.locator('.theme-photo img').last()).toHaveAttribute('src', '/api/mock-theme.svg');
+  await expect(gallery.locator('.theme-photo img').last()).toHaveCSS('object-fit', 'cover');
   await expect.poll(() => gallery.locator('.theme-photo img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await gallery.locator('.customer-ticket').click();
