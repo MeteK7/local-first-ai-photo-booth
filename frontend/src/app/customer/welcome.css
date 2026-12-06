@@ -1,0 +1,68 @@
+:host { display: block; }
+.welcome {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px clamp(32px, 3.5vw, 56px);
+}
+.welcome-copy { align-self: center; min-inline-size: 0; padding-block: 12px; }
+.welcome h1 { font-size: clamp(48px, 6.4vw, 104px); margin-block-end: 28px; }
+.welcome .intro { font-size: clamp(19px, 1.65vw, 24px); line-height: 1.6; margin: 0; max-inline-size: 600px; }
+.welcome > .lens-panel { min-height: 0; aspect-ratio: 1.35; max-block-size: 390px; }
+.welcome .lens { width: min(68%, 360px); }
+.welcome-choices { grid-column: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; min-inline-size: 0; }
+.welcome-card {
+  display: flex; flex-direction: column; min-inline-size: 0; gap: 14px;
+  padding: 18px; border: 1px solid #60758d; border-radius: 16px;
+  color: #f2f5fa; background: linear-gradient(145deg, #3c536b, #1a2636);
+  font: inherit; text-align: start; text-decoration: none;
+  box-shadow: 0 5px 16px #00000014;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+.welcome-card:hover:enabled, a.welcome-card:hover { border-color: var(--icon); background: linear-gradient(145deg, #49627c, #223246); }
+.welcome-card:active:enabled, a.welcome-card:active { transform: translateY(2px); }
+.welcome-card:focus-visible { outline: 3px solid var(--icon); outline-offset: 5px; }
+.welcome-illustration { display: block; inline-size: 100%; block-size: 148px; object-fit: contain; flex-shrink: 0; }
+.welcome-card-copy { display: grid; align-content: start; gap: 6px; flex: 1; min-inline-size: 0; }
+.welcome-card-title { display: block; font-size: clamp(23px, 1.9vw, 29px); font-weight: 650; line-height: 1.15; letter-spacing: -.025em; }
+:host-context(html[lang="tr"]) .welcome-card-title { font-size: 24px; }
+.welcome-card-description { color: #d2deec; font-size: 14px; line-height: 1.45; }
+.welcome-card-start {
+  display: flex; align-items: center; justify-content: center; gap: 14px; min-block-size: 48px;
+  padding: 10px 12px; border: 1px solid var(--primary-border); border-radius: 7px;
+  color: var(--primary-text); background: var(--primary); font-size: 16px; font-weight: 650; line-height: 1.3; text-align: center;
+}
+.welcome-card-start > span { flex-shrink: 0; font-size: 21px; font-weight: 400; }
+.welcome-error { grid-column: 1 / -1; margin: 0; }
+@media (max-height: 850px) and (min-width: 901px) and (min-aspect-ratio: 1 / 1) {
+  .welcome { gap: 20px 40px; }
+  .welcome h1 { font-size: clamp(48px, 5.5vw, 76px); margin-block-end: 20px; }
+  .welcome .intro { font-size: 20px; }
+  .welcome > .lens-panel { aspect-ratio: auto; block-size: 300px; }
+  .welcome .lens { width: min(68%, 276px); }
+  .welcome-illustration { block-size: 112px; }
+  .welcome-card { gap: 10px; padding: 16px; }
+  .welcome-card-title { font-size: 26px; }
+}
+@media (max-width: 1000px), (max-aspect-ratio: 1 / 1) {
+  .welcome-choices { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .welcome { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .welcome-copy { padding: 0; }
+  .welcome h1 { font-size: clamp(44px, 8.8vw, 64px); margin-block-end: 20px; }
+  .welcome .intro { font-size: 19px; }
+  .welcome-choices { grid-row: 2; gap: 16px; }
+  .welcome > .lens-panel { grid-row: 3; aspect-ratio: 2; max-block-size: 250px; }
+  .welcome .lens { width: min(44%, 220px); }
+  .welcome-card { padding: 16px; gap: 12px; }
+  .welcome-card-title { font-size: 24px; }
+  .welcome-illustration { block-size: 128px; }
+}
+@media (max-width: 480px) {
+  .welcome-choices { grid-template-columns: minmax(0, 1fr); }
+  .welcome-illustration { block-size: 148px; }
+  .welcome-card-title { font-size: 28px; }
+  .welcome-card-description { font-size: 16px; }
+  .welcome-card-start { font-size: 18px; min-block-size: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .welcome-card { transition: none; } }

@@ -12,6 +12,8 @@ from pydantic import BaseModel, computed_field
 from app.i18n import UiMessage, camera_messages
 
 log = logging.getLogger("uvicorn.error")
+CameraMode = Literal["auto", "nikon", "logitech"]
+CameraKind = Literal["nikon", "logitech"]
 
 
 class CameraStatus(BaseModel):
@@ -21,6 +23,8 @@ class CameraStatus(BaseModel):
     live_view: bool = False
     capture: bool = False
     detail: str | None = None
+    mode: CameraMode = "auto"
+    active_camera: CameraKind | None = None
 
     @computed_field
     @property
@@ -44,12 +48,15 @@ class CameraFailure(Exception):
         self.status = status
 
 
-def camera_worker(connection) -> None:
+def camera_worker(connection, kind: CameraKind = "nikon", ffmpeg_path: str = "ffmpeg") -> None:
     adapter = None
     try:
-        from app.camera_nikon import NikonD5600
-
-        adapter = NikonD5600()
+        if kind == "nikon":
+            from app.camera_nikon import NikonD5600
+            adapter = NikonD5600()
+        else:
+            from app.camera_logitech import LogitechC270
+            adapter = LogitechC270(ffmpeg_path)
         while True:
             adapter.stop_idle_preview()
             if not connection.poll(1):
@@ -67,6 +74,15 @@ def camera_worker(connection) -> None:
                         value = adapter.frame(owner)
                     case "capture":
                         value = adapter.capture(owner)
+                    case "probe":
+                        # Recovery must verify live view as well as USB presence, and
+                        # release its temporary ownership before a customer uses it.
+                        try:
+                            value = adapter.status()
+                            if value.state == "ready":
+                                adapter.frame(UUID(int=0))
+                        finally:
+                            adapter.close()
                 connection.send((True, value))
             except CameraFailure as error:
                 connection.send((False, (str(error), error.status)))
@@ -81,8 +97,10 @@ def camera_worker(connection) -> None:
 
 
 class Camera:
-    def __init__(self, enabled: bool):
+    def __init__(self, enabled: bool, kind: CameraKind = "nikon", ffmpeg_path: str = "ffmpeg"):
         self.enabled = enabled and sys.platform == "win32"
+        self.kind = kind
+        self.ffmpeg_path = ffmpeg_path
         self.lock = Lock()
         self.context = mp.get_context("spawn")
         self.connection = None
@@ -106,6 +124,9 @@ class Camera:
     def capture(self, session_id: UUID) -> bytes:
         return self._call("capture", session_id, timeout=22)
 
+    def probe(self) -> CameraStatus:
+        return self._call("probe", timeout=8)
+
     def _call(self, operation: str, owner: UUID | None = None, *, timeout: int):
         if not self.enabled:
             raise CameraFailure("Camera unavailable.")
@@ -115,7 +136,8 @@ class Camera:
             if not self.process or not self.process.is_alive():
                 self._stop(graceful=False)
                 local, remote = self.context.Pipe()
-                process = self.context.Process(target=camera_worker, args=(remote,), daemon=True)
+                process = self.context.Process(target=camera_worker,
+                                               args=(remote, self.kind, self.ffmpeg_path), daemon=True)
                 try:
                     process.start()
                 except OSError:

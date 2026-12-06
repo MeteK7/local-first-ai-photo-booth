@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import UUID
 
-MEDIA_AREAS = ("originals", "processed", "ai-generated", "temporary")
+MEDIA_AREAS = ("originals", "processed", "ai-generated", "temporary", "test-prints")
 
 
 def prepare_storage(root: Path) -> None:

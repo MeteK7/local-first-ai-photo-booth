@@ -24,6 +24,8 @@ def run():
         raise SystemExit("Set PHOTOBOOTH_RUN_DB_TESTS=1 to start the isolated test booth.")
     settings = Settings(db_name="photobooth_test", camera_enabled=False, download_bind=None,
         printer_name=None, ai_provider="mock", ai_mock_preview=True, gemini_api_key=SecretStr(""),
+        developer_ai_mode="simulate", developer_simulate_delay_seconds=0.2,
+        developer_simulate_outcome="success", developer_replay_allow_live=False,
         ai_max_generations_per_day=100_000,
         data_root=ROOT / ".tools" / f"ai-e2e-{uuid4().hex}")
     if settings.db_host not in {"127.0.0.1", "localhost"}:

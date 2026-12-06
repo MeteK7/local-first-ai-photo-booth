@@ -1,0 +1,18 @@
+Mode: built-in image_gen image edit
+Date: 2026-12-03
+Original source: user-supplied Elegant Blonde in Black Evening Gown.png
+Use: Red-carpet look card in the Lookbook only
+Final asset: lookbook-red-carpet.webp
+Generated original: C:/Users/MeteK/.codex/generated_images/01a238db-cef0-7370-a658-680761a94e49/exec-f8771e3d-db86-43fc-92bf-00a6a546d393.png
+Previous image and prompt backup: .tools/red-carpet-before-black-gown-replacement-e41fd005/
+Optimization: proportional resize to 828 x 1242 pixels; WebP quality 88
+
+Final prompt:
+Use case: identity-preserve
+Asset type: photorealistic Red-carpet look sample for a photo-booth Lookbook.
+Input image: edit target, the supplied portrait Elegant Blonde in Black Evening Gown.png.
+Primary request: change ONLY the background to a polished red-carpet film-premiere setting. Preserve the woman as closely and exactly as possible.
+Scene/backdrop: a softly blurred elegant evening premiere entrance, visible rich red carpet receding behind her, velvet rope barriers and subtle warm event lights with a few distant camera-flash highlights. Believable photographic depth and perspective, compatible with the portrait's existing light.
+Invariants: retain the woman's exact identity, facial features and proportions, blue-grey eyes, expression, natural skin texture, blonde hairstyle and every long curl, gold hoop earrings, shoulders, arms, relaxed pose, body proportions, and exact sleeveless black wrap evening gown including its neckline, folds, fitted waist and silver crystal botanical ornament. Keep her foreground appearance and lighting unchanged. Preserve the original portrait framing and 2:3 aspect ratio; do not zoom, crop or extend the person.
+Style: realistic high-quality event photography, natural detail and clean hair edges.
+Avoid: changing the face, hair, dress, jewelry or body; additional foreground people, text, brand logos, watermarks, artificial skin smoothing.

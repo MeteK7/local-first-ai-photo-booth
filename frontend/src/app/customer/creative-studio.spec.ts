@@ -264,6 +264,8 @@ describe('Creative Studio', () => {
     expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/creative/parallel/preview');
     expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(photos + '/creative/parallel/download');
     button('Download on phone').click();
+    http.expectOne(photos + '/phone-links/settings').flush({ provider: 'local', available: true, test_uploads_allowed: true });
+    await Promise.resolve();
     const phone = http.expectOne(photos + '/phone-links');
     expect(phone.request.body).toEqual({ asset_id: 'parallel', kind: 'creative' });
     phone.flush({ url: 'http://192.168.1.2/d/fixture', qr_image: 'data:image/png;base64,aW1hZ2U=',

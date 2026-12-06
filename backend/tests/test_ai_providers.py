@@ -9,10 +9,11 @@ import pytest
 from PIL import Image
 from pydantic import SecretStr
 
-from app.ai_providers import (AIFailure, GeminiProvider, MockProvider, available, make_provider,
+from app.ai_providers import (AIFailure, GeminiProvider, IDENTITY_INSTRUCTIONS, MockProvider, available, make_provider,
                               print_image, print_ratio, selected_provider, upload_copy)
 from app.config import Settings
 from app.ai_photos import usage_day
+from app.time_machine import year_prompt
 
 
 def jpeg(size=(2528, 1696)):
@@ -86,7 +87,8 @@ def test_mock_returns_printable_sample_without_network():
         assert image.size == (1200, 1800)
 
 
-def test_gemini_rest_contract_with_fake_transport_only():
+@pytest.mark.parametrize('prompt', ['theme', IDENTITY_INSTRUCTIONS + 'Time Machine. ' + year_prompt(1985)])
+def test_gemini_rest_contract_with_fake_transport_only(prompt):
     image = jpeg()
     def respond(request):
         body = json.loads(request.content)
@@ -102,11 +104,17 @@ def test_gemini_rest_contract_with_fake_transport_only():
         assert len(parts) == 2
         assert base64.b64decode(parts[1]["inlineData"]["data"]) == b"only-selected-photo"
         assert "identity" in parts[0]["text"]
+        assert "Edit only the person" not in parts[0]["text"]
+        assert parts[0]["text"].count(IDENTITY_INSTRUCTIONS) == 1
+        if '1985' in prompt:
+            assert parts[0]['text'] == prompt
+            assert 'Transform the entire scene, including the foreground and background.' in parts[0]['text']
+            assert 'Rebuild the environment for 1985' in parts[0]['text']
         return httpx.Response(200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": [
             {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(image).decode()}}]}}],
             "usageMetadata": {"promptTokenCount": 42, "candidatesTokenCount": 1680}})
     provider = GeminiProvider("fake", httpx.MockTransport(respond))
-    result = asyncio.run(provider.generate(b"only-selected-photo", "theme", "3:2", "configured-model", "2K", 5))
+    result = asyncio.run(provider.generate(b"only-selected-photo", prompt, "3:2", "configured-model", "2K", 5))
     assert result.image == image
     assert (result.input_tokens, result.output_tokens) == (42, 1680)
 

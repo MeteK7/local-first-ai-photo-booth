@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
-import { NewYearChoice } from '../shared/api';
+import { MultiPhotoCatalog, NewYearChoice } from '../shared/api';
 import { I18n } from '../shared/i18n';
 import { MultiPhotoStudio } from './multi-photo-studio';
 
@@ -12,7 +12,7 @@ const templates: NewYearChoice[] = ['midnight-memories', 'fresh-chapter', 'party
   'radiant-welcome', 'hello-2027', 'glittering-welcome', 'welcome-celebration', 'champagne-cheers', 'new-years-eve',
   'burgundy-celebration', 'retro-confetti', 'aurora-celebration'].map(id => ({
   id: id as NewYearChoice['id'],
-  default_plan: { experience: 'new-year', version: 1, template: id as NewYearChoice['id'], count: id === 'fresh-chapter' ? 5 : 4 },
+  default_plan: { experience: 'new-year', version: id === 'party-after-dark' ? 2 : 1, template: id as NewYearChoice['id'], count: id === 'fresh-chapter' ? 5 : id === 'party-after-dark' ? 3 : 4 },
   preview: '/api/sample/' + id, size: isLandscape(id) ? '6 × 4 in' : '4 × 6 in',
   preview_width: isLandscape(id) ? 720 : 480,
   preview_height: isLandscape(id) ? 480 : 720,
@@ -23,6 +23,40 @@ function isLandscape(id: string): boolean {
 }
 
 describe('Multi-photo New Year frames', () => {
+  it('keeps all Motion Study designs and valid preview/count choices with Back before Continue', async () => {
+    TestBed.configureTestingModule({ providers: [provideTranslateService(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(MultiPhotoStudio), http = TestBed.inject(HttpTestingController);
+    TestBed.inject(I18n).select('en'); fixture.detectChanges();
+    http.expectOne('/api/sessions/current').flush(null); await Promise.resolve();
+    const motionLayouts: NonNullable<MultiPhotoCatalog['motion_layouts']> = ['contact-stack', 'match-cut', 'ascending-cut'].map(id => ({
+      id: id as 'contact-stack' | 'match-cut' | 'ascending-cut', name: '', description: '',
+      counts: id === 'ascending-cut' ? [4, 5, 6] : [4],
+      previews: Object.fromEntries((id === 'ascending-cut' ? [4, 5, 6] : [4]).map(count => [count, `/api/sample/${id}/${count}`])),
+    }));
+    http.expectOne('/api/sessions/multi-photo-studio').flush({
+      default_plan: { experience: 'signature-strip', version: 1, layout: 'vertical', count: 3 }, counts: [2,3,4,5,6], layouts: [],
+      motion_layouts: motionLayouts, creative: [{ default_plan: { experience: 'motion-study', version: 1, layout: 'ascending-cut', count: 4 },
+        counts: [4,5,6], composition: { size: '6 × 4 in', width: 720, height: 480, frames: {} } }],
+    });
+    await fixture.whenStable(); fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('[aria-labelledby="creative-collection"] button')!.click(); fixture.detectChanges();
+    const choices = element.querySelectorAll<HTMLButtonElement>('.multi-motion-template');
+    expect(Array.from(choices, choice => choice.getAttribute('aria-label'))).toEqual(['Contact Stack', 'Match Cut', 'Ascending Cut']);
+    expect(element.querySelector('.multi-photo-actions')!.firstElementChild!.tagName).toBe('A');
+    expect(element.querySelector('.multi-photo-actions')!.lastElementChild!.textContent).toContain('Continue to camera');
+    fixture.componentInstance.chooseCount(6); fixture.detectChanges();
+    expect(element.querySelector('.motion-study-print-sample')!.getAttribute('src')).toBe('/api/sample/ascending-cut/6');
+    expect(choices[0].querySelector('img')!.getAttribute('src')).toBe('/api/sample/contact-stack/4');
+    choices[0].click(); fixture.detectChanges();
+    expect(fixture.componentInstance.plan()?.count).toBe(4);
+    expect(element.querySelector('[aria-labelledby="photo-count-label"]')).toBeNull();
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(element.querySelector('.motion-study-print-sample')!.getAttribute('src')).toBe('/api/sample/contact-stack/4?locale=tr');
+    expect(choices[1].querySelector('img')!.getAttribute('src')).toBe('/api/sample/match-cut/4?locale=tr');
+    http.verify(); fixture.destroy();
+  });
+
   it('replaces Motion Study immediately when opening New Year and retains the chosen frame when reopening', async () => {
     TestBed.configureTestingModule({ providers: [provideTranslateService(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(MultiPhotoStudio);
@@ -132,6 +166,9 @@ describe('Multi-photo New Year frames', () => {
     cards[2].click();
     fixture.detectChanges();
     expect(fixture.componentInstance.plan()).toEqual(templates[2].default_plan);
+    expect(fixture.componentInstance.plan()?.count).toBe(3);
+    expect(cards[2].textContent).toContain('3 fotoğraf');
+    expect(element.querySelector('.multi-photo-description')!.textContent).toContain('Üç fotoğraf');
     const selected = templates.find(template => template.id === id)!;
     Array.from(cards).find(card => card.querySelector('img')?.getAttribute('src') === selected.preview)!.click();
     fixture.detectChanges();

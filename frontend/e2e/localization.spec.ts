@@ -23,8 +23,8 @@ test('switches the live kiosk in place and keeps admin and customer preferences 
   await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
   await expect(page.getByRole('heading', { name: 'Oturumunuz' })).toBeVisible();
   await expect(page.getByText('Kamera kullanılamıyor', { exact: true })).toBeVisible();
-  // The session already polls its local camera. A switch needs only those existing requests.
-  expect(requests.every(url => new URL(url).pathname === '/api/camera/status')).toBe(true);
+  // Language changes permit read-only status polling without mutating the session.
+  expect(requests.every(url => ['/api/camera/status', '/api/developer/status', '/api/admin/kiosk/status'].includes(new URL(url).pathname))).toBe(true);
   page.off('request', track);
   const current = await page.request.get('/api/sessions/current').then(response => response.json());
   expect(current.id).toBe(initial.id);
@@ -37,16 +37,18 @@ test('switches the live kiosk in place and keeps admin and customer preferences 
   await expect(page.getByRole('button', { name: 'Türkçe' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.getByRole('link', { name: 'Yönetim' }).click();
+  await page.getByRole('button', { name: 'Unlock Kiosk', exact: true }).click();
   await expect(page.getByLabel('Username')).toBeVisible();
   await page.getByLabel('Username').fill('localization-invalid-fixture');
   await page.getByLabel('Password').fill('invalid-fixture-password');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock Kiosk', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('The username or password is incorrect.');
   await page.getByRole('button', { name: 'Türkçe' }).click();
   await expect(page.getByLabel('Kullanıcı adı')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveText('Kullanıcı adı veya parola yanlış.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.reload();
+  await page.getByRole('button', { name: 'Kiosk Kilidini Aç', exact: true }).click();
   await expect(page.getByLabel('Kullanıcı adı')).toBeVisible();
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.getByLabel('Username')).toBeVisible();
@@ -78,6 +80,7 @@ test('translates a queued treatment without changing the selection or resubmitti
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Single photo' }).click();
+  await page.locator('.classic-choice-action').click();
   await page.getByRole('button', { name: 'The Film Frame', exact: true }).click();
   await expect(page.getByText(job.detail)).toBeVisible();
   await page.getByRole('button', { name: 'Türkçe' }).click();
@@ -113,6 +116,7 @@ test('captures a D5600 photo and renders a Turkish Film Frame', async ({ page, b
     const queued = page.waitForRequest(request =>
       new URL(request.url()).pathname === photos + '/creative' && request.method() === 'POST',
     );
+    await page.locator('.classic-choice-action').click();
     await page.getByRole('button', { name: 'Film Karesi', exact: true }).click();
     expect((await queued).postDataJSON().locale).toBe('tr');
     const preview = page.getByRole('img', { name: 'Film Karesi', exact: true });

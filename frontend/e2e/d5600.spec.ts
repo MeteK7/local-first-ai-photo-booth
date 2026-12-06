@@ -24,6 +24,7 @@ test('takes and downloads a full-resolution photo on the physical D5600', async 
     expect(capture.status(), await capture.text()).toBe(201);
     const photo = await capture.json();
     expect(photo).toMatchObject({ width: 6000, height: 4000 });
+    await page.locator('.classic-choice-action').click();
 
     const preview = page.getByAltText('Your captured photo');
     await expect.poll(() => preview.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -39,6 +40,7 @@ test('takes and downloads a full-resolution photo on the physical D5600', async 
     expect((await other.request.post('/api/sessions', { data: {}, headers })).status()).toBe(201);
     expect((await other.request.get(`${photos}/${photo.id}/download`)).status()).toBe(404);
     await page.reload();
+    await page.locator('.classic-choice-action').click();
     await expect(preview).toBeVisible();
     await page.getByRole('button', { name: 'Finish session' }).click();
     await expect(page.getByRole('button', { name: 'Single photo' })).toBeVisible();

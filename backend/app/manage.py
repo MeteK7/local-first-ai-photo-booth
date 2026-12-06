@@ -83,7 +83,7 @@ def main() -> None:
                     usage.error("Choose 1–366 days.")
                 rows = db.execute(select(AIUsage.provider, AIUsage.model, AIUsage.outcome,
                     func.count(), func.sum(AIUsage.input_tokens), func.sum(AIUsage.output_tokens)).where(
-                    AIUsage.started_at >= datetime.now(UTC) - timedelta(days=args.days)
+                    AIUsage.started_at >= datetime.now(UTC) - timedelta(days=args.days), AIUsage.is_test.is_(False)
                 ).group_by(AIUsage.provider, AIUsage.model, AIUsage.outcome)).all()
                 print("provider | model | outcome | attempts | input tokens | output tokens")
                 for row in rows:

@@ -147,6 +147,51 @@ def test_theme_configuration_disable_and_exif_orientation(booth):
             assert image.size == (1200, 1800)
 
 
+def test_time_machine_year_is_saved_delivered_to_provider_and_restored(booth, monkeypatch):
+    app, prompts = booth, []
+
+    class RecordingMock(MockProvider):
+        async def generate(self, photo, prompt, *args):
+            prompts.append(prompt)
+            return await super().generate(photo, prompt, *args)
+
+    monkeypatch.setattr(ai_worker, "make_provider", lambda _: RecordingMock(0))
+    with TestClient(app, base_url=BASE) as client:
+        photo_id, source = seed(app, client)
+        catalog = client.get(URL, params={"asset_id": str(photo_id)}).json()
+        theme = next(theme for theme in catalog["themes"] if theme["id"] == "time-machine")
+        assert theme["names"] == {"en": "Time Machine", "tr": "Zaman Makinesi"}
+        assert theme["year_selection"]["min"] == 1920
+        assert theme["year_selection"]["max"] == datetime.now(UTC).year
+        assert client.get(theme["thumbnail"]).status_code == 200
+        for year in (None, 1919, datetime.now(UTC).year + 1, "1987", 1987.5, True):
+            assert client.post(URL, json=body(photo_id, theme_id="time-machine", year=year), headers=HEADERS).status_code == 422
+        assert client.post(URL, json=body(photo_id, year=1987), headers=HEADERS).status_code == 422
+        request = body(photo_id, theme_id="time-machine", year=1987)
+        queued = client.post(URL, json=request, headers=HEADERS)
+        assert queued.status_code == 202
+        job = queued.json()
+        assert job["year"] == 1987
+        assert client.post(URL, json=request, headers=HEADERS).json()["id"] == job["id"]
+        assert client.post(URL, json={**request, "year": 1950}, headers=HEADERS).status_code == 409
+        assert client.post(URL, json={**request, "theme_id": "astronaut", "year": None}, headers=HEADERS).status_code == 409
+        with app.state.db() as db:
+            saved = db.get(AIJob, UUID(job["id"]))
+            assert saved.year == 1987
+            assert "year 1987" in saved.prompt and "colour film snapshot" in saved.prompt
+            assert "Edit only the person" not in saved.prompt
+            assert "Rebuild the environment for 1987" in saved.prompt
+            saved_prompt = saved.prompt
+        drain(app)
+        assert prompts == [saved_prompt]
+        result = client.get(f"{URL}/jobs/{job['id']}").json()
+        assert result["state"] == "completed" and result["year"] == 1987
+        restored = client.get(URL, params={"asset_id": str(photo_id)}).json()["jobs"]
+        assert restored[0]["year"] == 1987
+        assert client.get(f"{URL}/{job['id']}/download").status_code == 200
+        assert asset_path(app.state.settings.data_root, "originals", photo_id).read_bytes() == source
+
+
 def test_regenerations_count_across_photos_and_original_survives_failure(booth, monkeypatch):
     app = booth
     app.state.settings.ai_max_generations_per_session = 2
@@ -321,7 +366,7 @@ def test_daily_api_cap_also_blocks_an_automatic_retry(booth, monkeypatch):
         queued = client.post(URL, json=body(photo_id), headers=HEADERS).json()
         with app.state.db() as db:
             actual_calls = db.scalar(select(func.count()).select_from(AIUsage).where(
-                AIUsage.started_at >= usage_day(app.state.settings, datetime.now(UTC)))) or 0
+                AIUsage.started_at >= usage_day(app.state.settings, datetime.now(UTC)), AIUsage.is_test.is_(False))) or 0
         app.state.settings.ai_max_generations_per_day = actual_calls + 1
         drain(app)
         assert len(calls) == 1

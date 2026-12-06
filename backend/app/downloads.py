@@ -1,4 +1,4 @@
-"""Issue phone links locally and serve only the linked file on the LAN listener."""
+"""Issue provider-selected phone links and isolate the optional LAN listener."""
 
 import asyncio
 import logging
@@ -67,12 +67,14 @@ class DownloadLink(Base):
 class LinkRequest(BaseModel):
     asset_id: UUID
     kind: PhotoResultKind
+    drive_consent: bool = False
 
 
 class PhoneLink(BaseModel):
     url: str
     qr_image: str
-    expires_at: datetime
+    expires_at: datetime | None
+    provider: str = "local"
 
 
 def delivery_error(request: Request, status: int, key: str) -> PlainTextResponse:
@@ -89,10 +91,24 @@ def qr_image(url: str) -> str:
 
 @router.post("", status_code=201, response_model=PhoneLink)
 def create_phone_link(body: LinkRequest, request: Request, booth_customer: str | None = Cookie(default=None)):
+    service = request.app.state.qr_delivery
+    mode = service.mode()
+    if mode == "google-drive" and not body.drive_consent:
+        from app.i18n import LocalizedError
+        raise LocalizedError(422, "qr.consentRequired")
+    return service.providers[mode].prepare(request, booth_customer, body.kind, body.asset_id)
+
+
+class LocalNetworkDelivery:
+    def prepare(self, request, token, kind, asset_id):
+        return local_phone_link(LinkRequest(asset_id=asset_id, kind=kind), request, token)
+
+
+def local_phone_link(body: LinkRequest, request: Request, booth_customer: str | None):
     with request.app.state.db.begin() as db:
         session = require_session(db, booth_customer, lock=True)
         asset = require_owned_result(db, session.id, body.asset_id, body.kind)
-        stored_file(request, RESULT_AREAS[body.kind], asset)
+        stored_file(request, RESULT_AREAS[body.kind], asset, db=db)
         base = request.app.state.download_base
         if base is None:
             raise HTTPException(503, "Phone downloads are unavailable on this booth.")
@@ -168,7 +184,7 @@ def create_delivery_app(settings: Settings, sessions) -> FastAPI:
             owner = db.get(BoothSession, owner_id) if owner_id is not None else None
             if owner is None or owner.state == State.CANCELED:
                 raise HTTPException(404, unavailable_link)
-            path = stored_file(request, RESULT_AREAS[kind], asset_id)
+            path = stored_file(request, RESULT_AREAS[kind], asset_id, db=db)
             filename = strip.filename(owner) if strip is not None else FILENAMES[kind]
         return FileResponse(path, media_type="image/jpeg", filename=filename, headers=DELIVERY_HEADERS)
 

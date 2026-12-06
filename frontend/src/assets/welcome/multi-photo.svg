@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="190" viewBox="0 0 300 190" fill="none">
+  <defs>
+    <g id="portrait" fill="#314956">
+      <ellipse cx="28" cy="17" rx="10" ry="12"/>
+      <path d="M6 48V37c7-8 15-12 22-12s15 4 22 12v11H6Z"/>
+    </g>
+  </defs>
+  <g transform="rotate(-11 113 95)">
+    <rect x="79" y="7" width="70" height="176" rx="2" fill="#eee9df"/>
+    <path fill="#8ca4b7" d="M85 13h58v50H85zM85 69h58v50H85zM85 125h58v50H85z"/>
+    <use href="#portrait" x="86" y="15"/>
+    <use href="#portrait" x="86" y="71"/>
+    <use href="#portrait" x="86" y="127"/>
+  </g>
+  <g transform="rotate(11 187 95)">
+    <rect x="153" y="7" width="70" height="176" rx="2" fill="#eee9df"/>
+    <path fill="#bea189" d="M159 13h58v50h-58zM159 69h58v50h-58zM159 125h58v50h-58z"/>
+    <use href="#portrait" x="160" y="15"/>
+    <use href="#portrait" x="160" y="71"/>
+    <use href="#portrait" x="160" y="127"/>
+  </g>
+</svg>
