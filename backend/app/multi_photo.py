@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.i18n import translate
 
@@ -122,10 +122,28 @@ class NewYearPlan(BaseModel):
         return self
 
 
+class BirthdayPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    experience: Literal["birthday"] = "birthday"
+    version: Literal[1] = 1
+    template: Literal["vibrant", "colorful-booth", "colorful-collage", "photo-strip", "neon", "cheerful"]
+    count: Literal[4] = 4
+    name: str = ""
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value):
+        import unicodedata
+        value = unicodedata.normalize("NFC", " ".join(value.split()))
+        if len(value) > 32 or any(unicodedata.category(c).startswith("C") for c in value):
+            raise ValueError("Use at most 32 visible characters.")
+        return value
+
+
 MINI_SCENE_BEATS = ("Setup", "Action", "Reaction", "Ending")
 SCULPTURE_POSITIONS = ("Left", "Center", "Right")
 CreativePlan = BetweenFramesPlan | MotionStudyPlan | MiniScenePlan | TimeSculpturePlan
-CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan
+CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan | BirthdayPlan
 
 DEFAULT_PLAN = SignatureStripPlan()
 LEGACY_STRIP_FILENAME = "classic-filmstrip.jpg"

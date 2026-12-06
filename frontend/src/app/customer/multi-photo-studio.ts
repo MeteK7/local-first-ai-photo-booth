@@ -1,4 +1,6 @@
-import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { BirthdayDialog } from './birthday-dialog';
+import { BirthdayChoice } from '../shared/api';
+import { Component, computed, inject, input, OnInit, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, CapturePlan, CompositionGeometry, message, MotionLayoutChoice, MultiPhotoCatalog, NewYearChoice, portraitFirst } from '../shared/api';
 import { I18n, UiMessage } from '../shared/i18n';
@@ -33,7 +35,7 @@ class CompositionPreview {
 
 @Component({
   selector: 'app-multi-photo-studio',
-  imports: [RouterLink, CompositionPreview, NewYearFramesButton],
+  imports: [RouterLink, CompositionPreview, NewYearFramesButton, BirthdayDialog],
   styleUrl: './multi-photo-studio.css',
   template: `
     <section class="panel multi-photo" [class.multi-photo-ready]="!!catalog() && !!plan()" aria-labelledby="multi-photo-title">
@@ -44,7 +46,12 @@ class CompositionPreview {
           <header class="multi-photo-header">
             <h1 id="multi-photo-title">{{ i18n.text('common.multi') }}</h1>
           </header>
+          <app-birthday-dialog (saved)="saveBirthday($event)" />
           <div class="multi-photo-collections">
+          <div class="multi-photo-collection"><h2>{{ i18n.text('birthday.collection') }}</h2>
+          @for (item of options.birthday ?? []; track item.id) {
+           <button type="button" class="secondary" [disabled]="starting()" [attr.aria-pressed]="birthday()?.id === item.id" (click)="chooseBirthday(item)">{{ i18n.text('birthday.' + item.id) }}</button>
+          }</div>
             @if (options.new_year?.length) {
               <div class="multi-photo-collection multi-new-year-collection" role="group" aria-labelledby="new-year-collection">
                 <h2 id="new-year-collection">{{ i18n.text('studio.newYearCollection') }}</h2>
@@ -82,7 +89,7 @@ class CompositionPreview {
               }
             </div>
           }
-          @let counts = newYear() ? [selected.count] : motionLayout()?.counts ?? creative()?.counts ?? options.counts;
+          @let counts = birthday() || newYear() ? [selected.count] : motionLayout()?.counts ?? creative()?.counts ?? options.counts;
           <div [class.motion-study-controls]="selected.experience === 'motion-study' && options.motion_layouts?.length">
             @if (selected.experience === 'motion-study' && options.motion_layouts?.length) {
               <div class="multi-photo-field">
@@ -150,7 +157,9 @@ class CompositionPreview {
               <p class="multi-photo-format">{{ selected.experience === 'time-sculpture' ? i18n.text('studio.sculptureFrames', { size: i18n.size(geometry.size) }) : i18n.size(geometry.size) }}</p>
             }
           </div>
+          @if (birthday()) { <button type="button" class="secondary" (click)="editBirthday()">{{ i18n.text('birthday.edit') }}</button> }
           <div class="multi-photo-stage multi-photo-example">
+            @if (birthday(); as item) { <img class="multi-new-year-preview" [src]="item.preview + '?name=' + encode(birthdayName())" alt=""> }
             @if (newYear(); as template) {
               <img class="multi-new-year-preview" [src]="template.preview" [attr.width]="template.preview_width ?? 480"
                    [attr.height]="template.preview_height ?? 720"
@@ -193,6 +202,13 @@ export class MultiPhotoStudio implements OnInit {
   private readonly router = inject(Router);
   readonly catalog = signal<MultiPhotoCatalog | null>(null);
   readonly plan = signal<CapturePlan | null>(null);
+  readonly encode = encodeURIComponent;
+  readonly birthdayDialog = viewChild.required(BirthdayDialog);
+  readonly birthday = computed(() => { const p=this.plan(); return p?.experience === 'birthday' ? this.catalog()?.birthday?.find(t=>t.id===p.template) : undefined; });
+  birthdayName() { const p=this.plan(); return p?.experience === 'birthday' ? p.name : ''; }
+  chooseBirthday(item:BirthdayChoice) { this.plan.set({...item.default_plan,name:this.birthdayName()}); this.newYearOpen.set(false); this.editBirthday(); }
+  editBirthday() { this.birthdayDialog().open(this.birthdayName(),this.birthday()?.preview); }
+  saveBirthday(name:string) { const p=this.plan(); if(p?.experience==='birthday') this.plan.set({...p,name}); }
   readonly newYearOpen = signal(false);
   protected readonly newYearOptions = computed(() => [...(this.catalog()?.new_year ?? [])].sort(portraitFirst));
   readonly newYear = computed(() => {
@@ -212,6 +228,7 @@ export class MultiPhotoStudio implements OnInit {
   readonly error = signal<UiMessage[] | null>(null);
 
   protected readonly previewTitle = computed(() => {
+    if (this.birthday()) return this.i18n.text('birthday.' + this.birthday()!.id);
     const template = this.newYear();
     if (template) return this.newYearName(template);
     const motion = this.motionLayout();
@@ -225,6 +242,7 @@ export class MultiPhotoStudio implements OnInit {
   });
 
   protected readonly description = computed(() => {
+    if(this.birthday()) return this.i18n.text('birthday.description');
     const template = this.newYear();
     if (template) return this.i18n.text('studio.newYear.' + template.id + '.description');
     const motion = this.motionLayout();

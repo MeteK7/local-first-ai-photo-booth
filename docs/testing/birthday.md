@@ -1,0 +1,9 @@
+# Happy Birthday personalization
+
+Choose Multi-Photo Studio and a birthday design. Apply a name with the built-in keyboard or continue without one. Edit the name before capture or in the four-photo review, then choose **Use this photo**. Downloads, QR links and printing become available for the finalized composition. Finalized names cannot change. Reload restores the saved name and capture progress.
+
+All six templates use four captures. Portrait output is 1200 × 1800; landscape is 1800 × 1200, both at 300 dpi. No database migration is required. Names accept up to 32 Unicode characters after normalization and whitespace trimming. English and Turkish UI use the shared catalogs; artwork headings retain their English lettering.
+
+Manual booth acceptance: use touch only in both languages; enter İpek Şule, a 32-character name, apostrophes and hyphens; edit, clear and skip; reload during capture and review; verify all four windows and decorations. Confirm the name on the final JPEG, a physical print, a local QR download and a Google Drive QR download. Confirm a second session begins without the previous name.
+
+Artwork was prepared with the built-in image generation tool, one edit per supplied image, preserving the design and removing name placeholders. Prompt: Preserve the original canvas, all birthday decoration and exact photo-window positions; clear the four windows, remove name placeholders and leave blank name panels. Runtime composition cleans residual alpha and adds matching cream panels to Vibrant and Colorful Collage. Project assets: backend/app/assets/birthday-*.png.

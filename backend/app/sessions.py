@@ -15,10 +15,11 @@ from app.i18n import DEFAULT_LOCALE, Locale, translate
 from app.i18n import LocalizedError
 from app.motion_study import MOTION_DESIGNS, motion_preview
 from app.multi_photo import (
-    DEFAULT_PLAN, LEGACY_STRIP_FILENAME, MAX_FRAMES, MIN_FRAMES, BetweenFramesPlan, CaptureDirections, CapturePlan,
+    BirthdayPlan, DEFAULT_PLAN, LEGACY_STRIP_FILENAME, MAX_FRAMES, MIN_FRAMES, BetweenFramesPlan, CaptureDirections, CapturePlan,
     MiniScenePlan, MotionStudyLayout, MotionStudyPlan, NewYearPlan, NewYearTemplate, SignatureStripPlan,
     StripLayout, TimeSculpturePlan, capture_directions,
 )
+from app.birthday import TEMPLATES as BIRTHDAY_TEMPLATES
 from app.new_year_multi import new_year_preview, preview_size, print_size as new_year_print_size
 from app.security import issue_token, token_digest
 
@@ -141,6 +142,7 @@ def multi_photo_studio(request: Request):
     return {
         "default_plan": DEFAULT_PLAN,
         "counts": list(range(MIN_FRAMES, MAX_FRAMES + 1)),
+        "birthday": [{"id": t, "default_plan": BirthdayPlan(template=t), "preview": f"/api/sessions/multi-photo-studio/birthday/{t}/preview"} for t in BIRTHDAY_TEMPLATES],
         "new_year": [
             {"id": template, "default_plan": NewYearPlan(template=template, count=template.count),
              "preview": f"/api/sessions/multi-photo-studio/new-year/{template}/preview?v=10",
@@ -257,3 +259,13 @@ def finish(body: FinishRequest, request: Request, response: Response,
     if body.state == State.CANCELED:
         request.app.state.qr_delivery.wake.set()
     return result
+
+
+@router.get("/multi-photo-studio/birthday/{template}/preview")
+def birthday_sample(template: str, name: str = ""):
+    from app.birthday import sample
+    try:
+        plan = BirthdayPlan(template=template, name=name)
+    except ValueError:
+        raise HTTPException(422, "Invalid birthday personalization") from None
+    return Response(sample(plan), media_type="image/jpeg", headers={"Cache-Control":"no-store"})

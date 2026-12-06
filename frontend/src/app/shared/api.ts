@@ -79,7 +79,9 @@ export interface NewYearChoice {
   size: string;
 }
 
-export type CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan;
+export interface BirthdayPlan { experience: 'birthday'; version: 1; template: string; count: 4; name: string; }
+export interface BirthdayChoice { id: string; default_plan: BirthdayPlan; preview: string; }
+export type CapturePlan = BirthdayPlan | SignatureStripPlan | CreativePlan | NewYearPlan;
 
 export interface CaptureDirections {
   title: string;
@@ -107,6 +109,7 @@ export interface MultiPhotoCatalog {
   counts: number[];
   layouts: (CompositionGeometry & { id: StripLayout; name: string })[];
   motion_layouts?: MotionLayoutChoice[];
+  birthday?: BirthdayChoice[];
   new_year?: NewYearChoice[];
   creative?: {
     default_plan: CreativePlan;
@@ -302,6 +305,8 @@ export class Api {
     return firstValueFrom(this.http.post<Photo>(photos, { request_id: requestId, slot }));
   }
   filmstrip() { return firstValueFrom(this.http.get<FilmstripProgress>(`${photos}/filmstrip`)); }
+  birthdayName(name: string) { return firstValueFrom(this.http.patch<BirthdayPlan>(`${photos}/birthday`, {name})); }
+  birthdayPreview() { return firstValueFrom(this.http.post(`${photos}/birthday/preview`, {}, {responseType: 'blob'})); }
   composeFilmstrip() {
     return firstValueFrom(this.http.post<Composition>(`${photos}/filmstrip`, { locale: this.i18n.locale() }));
   }
