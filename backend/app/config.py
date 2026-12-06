@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     frontend_dir: Path = ROOT / "frontend/dist/photo-booth/browser"
     camera_enabled: bool = True
     camera_ffmpeg_path: str = "ffmpeg"
+    camera_logitech_device: str | None = None
     time_sculpture_enabled: bool = False
     download_bind: IPv4Interface | None = None
     download_port: int = Field(default=8001, ge=1, le=65535)

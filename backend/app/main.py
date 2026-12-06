@@ -53,7 +53,10 @@ def error_response(status: int, detail: str, messages: list[UiMessage] | None = 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     engine = make_engine(settings)
-    camera = CameraManager(settings.camera_enabled, settings.data_root, settings.camera_ffmpeg_path)
+    camera = CameraManager(
+        settings.camera_enabled, settings.data_root, settings.camera_ffmpeg_path,
+        logitech_device=settings.camera_logitech_device,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
