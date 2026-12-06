@@ -55,7 +55,9 @@ Open http://127.0.0.1:8000/ for the booth or http://127.0.0.1:8000/admin for adm
 
 **Administration → Kiosk authorization** shows Locked / Unlocked and requires the existing administrator password to unlock maintenance controls. Administrator mode has a visible return-to-customer button on every screen and automatically relocks after 10 minutes without administrator input (configure `PHOTOBOOTH_KIOSK_ADMIN_IDLE_MINUTES`, 1–120). Locking returns to `/session`, revokes maintenance authorization and disables temporary developer testing. Customer sessions/photos are preserved. Refresh does not remove restrictions; a backend restart invalidates every maintenance grant. Unlock attempts are recorded without credentials in `data/kiosk-audit.jsonl`.
 
-**Actual desktop and browser lockdown requires Windows deployment.** Follow [Windows kiosk deployment](docs/deployment/windows-kiosk.md) for the dedicated restricted account, automatic backend startup, supplied Assigned Access XML, mandatory Edge policy installer, secure Windows maintenance/recovery workflow and physical-console acceptance checks. The application cannot certify OS policy enforcement, and web authentication does not grant Windows administrator rights. The deployment scripts are supplied for an operator to review and install on the booth; building/running the web app does not change Windows policies.
+**Manual customer mode on Windows 11 Home x64** runs the booth in a private WebView2 window on a separate Windows desktop. With the server running, use `scripts\start-home-kiosk.cmd --check` to test in the background, then `scripts\start-home-kiosk.cmd` for customer use. Read the [Home launch and recovery instructions](docs/deployment/windows-home.md) before switching. The regular browser's lock button only controls booth administration.
+
+For managed Windows editions, follow [Windows kiosk deployment](docs/deployment/windows-kiosk.md) for Assigned Access, a dedicated restricted account, automatic backend startup and machine-wide Edge policies.
 
 ## Take a photo
 
