@@ -762,3 +762,28 @@ def test_studio_reuses_saved_classic_and_preserves_legacy_links_and_prints(setti
         assert phone.get(f"/d/{extra}").raise_for_status().content == saved
         owner.post("/api/sessions/current/finish", json={"state": "canceled"}, headers=HEADERS).raise_for_status()
         assert phone.get(f"/d/{extra}").status_code == 404
+
+
+def test_birthday_single_names_are_immutable_variants_and_restored(settings):
+    from app.creative import CreativeResult
+    settings = settings.model_copy(update={"kiosk_enabled": False})
+    app=create_app(settings)
+    with TestClient(app,base_url=BASE) as client:
+        session=client.post("/api/sessions",headers=HEADERS).json()
+        asset=seed_original(app,settings,session["id"],sample_jpeg())
+        def create(name):
+            response=client.post(STUDIO,headers=HEADERS,json={"asset_id":str(asset),"treatment":"birthday-burgundy","name":name})
+            assert response.status_code in (200,202)
+            return response.json()["id"]
+        assert client.get("/api/health/ready").json()["status"] == "ready"
+        first=create("İpek")
+        second=create("Şule")
+        assert first != second
+        catalog=client.get(STUDIO,params={"asset_id":str(asset)}).json()
+        birthday=next(item for item in catalog if item["id"] == "birthday-burgundy")
+        assert {variant["personalized_name"] for variant in birthday["variants"]} == {"İpek", "Şule"}
+        assert create("İpek") == first
+        with app.state.db() as db:
+            assert db.get(CreativeResult,UUID(first)).personalized_name == "İpek"
+            assert db.get(CreativeResult,UUID(second)).personalized_name == "Şule"
+        assert client.post(STUDIO,headers=HEADERS,json={"asset_id":str(asset),"treatment":"birthday-burgundy","name":"x"*33}).status_code == 422

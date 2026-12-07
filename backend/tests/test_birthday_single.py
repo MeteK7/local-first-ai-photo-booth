@@ -26,3 +26,15 @@ def test_single_birthday_fills_opening_and_preserves_original(design, tmp_path):
     assert source_path.read_bytes() == original
     with Image.open(BytesIO(frame_preview(design))) as preview:
         assert max(preview.size) == 360
+
+
+@pytest.mark.parametrize("design", DESIGNS)
+def test_personalized_name_is_baked_into_saved_jpeg(design):
+    with Image.new("RGB", (800,600), "#55aacc") as image, BytesIO() as data:
+        image.save(data,"JPEG")
+        jpeg=data.getvalue()
+    recipe=CATALOG[design]
+    blank=render(design,recipe.version,jpeg,UUID(int=1))
+    personalized=render(design,recipe.version,jpeg,UUID(int=1),name="İpek Şule")
+    assert personalized != blank
+    assert personalized == render(design,recipe.version,jpeg,UUID(int=1),name="  İpek  Şule  ")

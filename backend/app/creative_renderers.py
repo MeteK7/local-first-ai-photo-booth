@@ -358,10 +358,12 @@ for artwork, size in BIRTHDAY_DESIGNS.items():
     )
 
 
-def render(treatment: str, version: int, jpeg: bytes, original_id: UUID, locale: Locale = DEFAULT_LOCALE) -> bytes:
+def render(treatment: str, version: int, jpeg: bytes, original_id: UUID, locale: Locale = DEFAULT_LOCALE, name: str = "") -> bytes:
     recipe = CATALOG[treatment]
     if recipe.version != version:
         raise ValueError("This treatment version is unavailable")
+    if recipe.category == "birthday-frame":
+        return composed(partial(birthday_frame, artwork=treatment, name=name))(jpeg, original_id, locale)
     return recipe.renderer(jpeg, original_id, locale)
 
 

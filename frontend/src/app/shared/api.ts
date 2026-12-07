@@ -206,6 +206,8 @@ export interface CreativeResult {
 }
 
 export interface CreativeTreatment {
+  variants?: { personalized_name: string; result: CreativeResult }[];
+  personalized_name?: string;
   id: string;
   name: string;
   description: string;
@@ -330,9 +332,9 @@ export class Api {
   studio(photo: PhotoFile) {
     return firstValueFrom(this.http.get<CreativeTreatment[]>(`${photos}/creative`, { params: { asset_id: photo.id } }));
   }
-  applyTreatment(photo: PhotoFile, treatment: string) {
+  applyTreatment(photo: PhotoFile, treatment: string, name?: string) {
     return firstValueFrom(this.http.post<CreativeResult>(`${photos}/creative`, {
-      asset_id: photo.id, treatment, locale: this.i18n.locale(),
+      asset_id: photo.id, treatment, locale: this.i18n.locale(), ...(name === undefined ? {} : { name }),
     }));
   }
   prepareTreatments(photo: PhotoFile, category: NonNullable<CreativeTreatment['category']>) {

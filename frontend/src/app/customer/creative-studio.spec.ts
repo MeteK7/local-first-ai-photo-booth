@@ -1,3 +1,5 @@
+import { mockModalDialogs } from '../../testing/modal-dialog';
+mockModalDialogs();
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -86,10 +88,24 @@ describe('Creative Studio', () => {
     fixture.detectChanges();
     button('Happy Birthday').click(); fixture.detectChanges();
     expect(element.querySelectorAll('#studio-birthday-options .studio-frame-template')).toHaveLength(4);
-    expect(prepare).toHaveBeenCalledWith(expect.anything(), 'birthday-frame');
+    expect(prepare).not.toHaveBeenCalledWith(expect.anything(), 'birthday-frame');
+    button('Burgundy Birthday').click(); fixture.detectChanges();
+    expect(element.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+    fixture.componentInstance.applyBirthdayName('İpek');
+
     await completeTreatment('birthday-burgundy', 'birthday-result');
+    expect(fixture.componentInstance.treatments().find(t=>t.id==='birthday-burgundy')?.personalized_name).toBe('İpek');
     expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/creative/birthday-result/preview');
     expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(photos + '/creative/birthday-result/download');
+    const refreshing = fixture.componentInstance.refresh();
+    http.expectOne(photos + '/creative?asset_id=source').flush([{
+      id:'birthday-burgundy', name:'Burgundy Birthday', description:'',category:'birthday-frame',personalized_name:'Other',
+      result:{id:'other-name',kind:'creative',state:'completed',detail:''},
+      variants:[{personalized_name:'İpek',result:{id:'birthday-result',kind:'creative',state:'completed',detail:''}}],
+    }]);
+    await refreshing; fixture.detectChanges();
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/creative/birthday-result/preview');
+
     http.verify(); fixture.destroy();
   });
 

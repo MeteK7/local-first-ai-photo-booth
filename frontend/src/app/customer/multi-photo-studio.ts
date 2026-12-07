@@ -48,10 +48,20 @@ class CompositionPreview {
           </header>
           <app-birthday-dialog (saved)="saveBirthday($event)" />
           <div class="multi-photo-collections">
-          <div class="multi-photo-collection"><h2>{{ i18n.text('birthday.collection') }}</h2>
-          @for (item of options.birthday ?? []; track item.id) {
-           <button type="button" class="secondary" [disabled]="starting()" [attr.aria-pressed]="birthday()?.id === item.id" (click)="chooseBirthday(item)">{{ i18n.text('birthday.' + item.id) }}</button>
-          }</div>
+          @if (options.birthday?.length) {
+            <div class="multi-photo-collection multi-birthday-collection">
+              <h2>{{ i18n.text('birthday.collection') }}</h2>
+              <button type="button" class="secondary studio-frame-toggle" [attr.aria-expanded]="birthdayOpen()"
+                aria-controls="multi-birthday-options" [disabled]="starting()" (click)="toggleBirthday()">
+                {{ i18n.text('birthday.collection') }} <span class="studio-frame-chevron" aria-hidden="true"></span>
+              </button>
+            </div>
+          }
+            <div class="multi-photo-collection" role="group" aria-labelledby="classic-collection">
+              <h2 id="classic-collection">{{ i18n.text('studio.classicCollection') }}</h2>
+              <button class="secondary" type="button" [aria-pressed]="selected.experience === 'signature-strip'"
+                      [disabled]="starting()" (click)="chooseExperience(options.default_plan)">{{ i18n.text('studio.experience.signature-strip.name') }}</button>
+            </div>
             @if (options.new_year?.length) {
               <div class="multi-photo-collection multi-new-year-collection" role="group" aria-labelledby="new-year-collection">
                 <h2 id="new-year-collection">{{ i18n.text('studio.newYearCollection') }}</h2>
@@ -60,11 +70,6 @@ class CompositionPreview {
                         aria-controls="multi-new-year-options" [disabled]="starting()" (click)="toggleNewYear()"></button>
               </div>
             }
-            <div class="multi-photo-collection" role="group" aria-labelledby="classic-collection">
-              <h2 id="classic-collection">{{ i18n.text('studio.classicCollection') }}</h2>
-              <button class="secondary" type="button" [aria-pressed]="selected.experience === 'signature-strip'"
-                      [disabled]="starting()" (click)="chooseExperience(options.default_plan)">{{ i18n.text('studio.experience.signature-strip.name') }}</button>
-            </div>
             <div class="multi-photo-collection multi-photo-creative-modes" role="group" aria-labelledby="creative-collection">
               <h2 id="creative-collection">{{ i18n.text('studio.creativeCollection') }}</h2>
               @for (option of options.creative ?? []; track option.default_plan.experience) {
@@ -74,6 +79,16 @@ class CompositionPreview {
             </div>
           </div>
           <div class="multi-photo-catalog" role="region" [attr.aria-label]="i18n.text('common.multi')" tabindex="0">
+          @if (birthdayOpen()) {
+            <div id="multi-birthday-options" class="multi-new-year-options" role="group" [attr.aria-label]="i18n.text('birthday.collection')">
+              @for (item of options.birthday ?? []; track item.id) {
+                <button type="button" class="secondary multi-new-year-template" [disabled]="starting()" [attr.aria-pressed]="birthday()?.id === item.id" (click)="chooseBirthday(item)">
+                  <span class="multi-photo-thumbnail"><img [src]="item.preview" alt="" decoding="async"></span>
+                  <span>{{ i18n.text('birthday.' + item.id) }}</span>
+                </button>
+              }
+            </div>
+          }
           @if (newYearOpen()) {
             <div id="multi-new-year-options" class="multi-new-year-options" role="group"
                  [attr.aria-label]="i18n.text('studio.newYearFrames')">
@@ -209,6 +224,8 @@ export class MultiPhotoStudio implements OnInit {
   chooseBirthday(item:BirthdayChoice) { this.plan.set({...item.default_plan,name:this.birthdayName()}); this.newYearOpen.set(false); this.editBirthday(); }
   editBirthday() { this.birthdayDialog().open(this.birthdayName(),this.birthday()?.preview); }
   saveBirthday(name:string) { const p=this.plan(); if(p?.experience==='birthday') this.plan.set({...p,name}); }
+  readonly birthdayOpen = signal(false);
+  toggleBirthday() { this.birthdayOpen.update(open=>!open); this.newYearOpen.set(false); }
   readonly newYearOpen = signal(false);
   protected readonly newYearOptions = computed(() => [...(this.catalog()?.new_year ?? [])].sort(portraitFirst));
   readonly newYear = computed(() => {
@@ -269,11 +286,13 @@ export class MultiPhotoStudio implements OnInit {
   ngOnInit(): void { void this.load(); }
 
   chooseExperience(plan: CapturePlan): void {
+    this.birthdayOpen.set(false);
     this.newYearOpen.set(false);
     if (this.plan()?.experience !== plan.experience) this.plan.set(plan);
   }
 
   toggleNewYear(): void {
+    this.birthdayOpen.set(false);
     const open = !this.newYearOpen();
     const first = this.newYearOptions()[0];
     if (open && this.plan()?.experience !== 'new-year' && first) this.chooseNewYear(first);

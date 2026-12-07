@@ -30,6 +30,11 @@ for(const locale of ['en','tr']) test(`birthday touch dialog and final review ${
   return route.abort();
  });
  await page.goto('/multi-photo-studio');
+ const collection=page.getByRole('button',{name:locale==='tr'?'İyi ki Doğdun':'Happy Birthday',exact:true});
+ await expect(collection).toHaveAttribute('aria-expanded','false');
+ await expect(page.locator('#multi-birthday-options')).toHaveCount(0);
+ await collection.click();
+ await expect(collection).toHaveAttribute('aria-expanded','true');
  await page.getByRole('button',{name:locale==='tr'?'Gece Kutlaması':'Birthday After Dark',exact:true}).click();
  const dialog=page.getByRole('dialog'); await expect(dialog).toBeVisible();
  await expect(dialog.locator('img')).toBeVisible();
@@ -48,4 +53,38 @@ for(const locale of ['en','tr']) test(`birthday touch dialog and final review ${
  await expect.poll(()=>deliveries.length).toBe(2);
  expect(deliveries.every(d=>d.asset_id==='birthday-final' && d.kind==='filmstrip')).toBe(true);
  if(locale==='tr') expect(deliveries[1].drive_consent).toBe(true);
+});
+
+test('single-photo birthday opens the keyboard and submits the name',async({page})=>{
+ let submitted:any=null;
+ const photos='/api/sessions/current/photos';
+ await page.addInitScript(()=>localStorage.setItem('photo-booth.language.kiosk','en'));
+ await page.route('**/api/**',async route=>{
+  const request=route.request(),path=new URL(request.url()).pathname;
+  if(path==='/api/admin/kiosk/status') return route.fulfill({json:{enabled:true,locked:true,idle_minutes:10}});
+  if(path==='/api/developer/status') return route.fulfill({json:{enabled:false}});
+  if(path==='/api/sessions/current') return route.fulfill({json:{id:'single-session',state:'active',experience:'single'}});
+  if(path===photos+'/latest') return route.fulfill({json:{id:'original',width:1200,height:1800,byte_size:jpeg.length}});
+  if(path===photos+'/ai') return route.fulfill({json:{enabled:false,provider:'mock',themes:[],jobs:[],remaining:0}});
+  if(path===photos+'/creative/prepare') return route.fulfill({json:[]});
+  if(path===photos+'/creative') {
+   if(request.method()==='GET') return route.fulfill({json:[{id:'birthday-burgundy',name:'Burgundy Birthday',description:'',category:'birthday-frame',result:null}]});
+   submitted=request.postDataJSON(); return route.fulfill({json:{id:'named-photo',kind:'creative',state:'completed',detail:''}});
+  }
+  if(path.endsWith('/preview')) return route.fulfill({contentType:'image/jpeg',body:jpeg});
+  if(path.endsWith('/print-jobs')) return route.fulfill({json:null});
+  return route.abort();
+ });
+ await page.goto('/session');
+ const classic=page.getByRole('button',{name:'Open Classic Studio',exact:true});
+ if(await classic.isVisible()) await classic.click();
+ await page.getByRole('button',{name:'Happy Birthday',exact:true}).click();
+ expect(submitted).toBeNull();
+ await page.getByRole('button',{name:'Burgundy Birthday',exact:true}).click();
+ await expect(page.getByRole('dialog')).toBeVisible();
+ await page.getByRole('dialog').getByRole('textbox').fill('İpek Şule');
+ await page.getByRole('button',{name:'Apply name',exact:true}).click();
+ await expect.poll(()=>submitted?.name).toBe('İpek Şule');
+ await expect(page.locator('a[download]')).toHaveAttribute('href',/named-photo/);
+ await expect(page.getByRole('button',{name:'Edit name',exact:true})).toBeVisible();
 });
