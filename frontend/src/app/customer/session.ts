@@ -297,7 +297,8 @@ export class SessionPage implements OnInit, OnDestroy {
 
   private async captureOne(): Promise<Photo | undefined> {
     const directions = this.directions();
-    const duration = (this.shotsTaken() ? directions?.next_countdown : directions?.first_countdown) ?? 3;
+    const duration = (this.shotsTaken() ? directions?.next_countdown : directions?.first_countdown)
+      ?? (this.isFilmstrip() ? 10 : 3);
     for (let seconds = duration; seconds > 0; seconds--) {
       this.countdown.set(seconds);
       await new Promise(resolve => setTimeout(resolve, 1000));

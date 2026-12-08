@@ -154,6 +154,7 @@ CreativePlan = BetweenFramesPlan | MotionStudyPlan | MiniScenePlan | TimeSculptu
 CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan | BirthdayPlan | MixedPlan
 
 DEFAULT_PLAN = SignatureStripPlan()
+DEFAULT_COUNTDOWN_SECONDS = 10
 LEGACY_STRIP_FILENAME = "classic-filmstrip.jpg"
 
 
@@ -164,15 +165,16 @@ class CaptureDirections(BaseModel):
     introduction_key: str
     prompts: tuple[str, ...] = ()
     prompt_keys: tuple[str, ...] = ()
-    first_countdown: int = 3
-    next_countdown: int = 3
+    first_countdown: int = DEFAULT_COUNTDOWN_SECONDS
+    next_countdown: int = DEFAULT_COUNTDOWN_SECONDS
     transfer_note: str | None = None
     transfer_key: str | None = None
     manual_advance: bool = False
 
 
 def directions(experience: str, prompts: tuple[str, ...] = (), *, transfer: str | None = None,
-               first: int = 3, next_countdown: int = 3, manual: bool = False) -> CaptureDirections:
+               first: int = DEFAULT_COUNTDOWN_SECONDS, next_countdown: int = DEFAULT_COUNTDOWN_SECONDS,
+               manual: bool = False) -> CaptureDirections:
     title = f"studio.experience.{experience}.name"
     intro = "session.countdownHint" if experience == "signature-strip" else f"studio.experience.{experience}.intro"
     return CaptureDirections(
