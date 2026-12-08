@@ -4,13 +4,14 @@ import { Api, message, Overview } from '../shared/api';
 import { I18n, UiMessage } from '../shared/i18n';
 import { DeveloperSettings } from './developer-settings';
 import { CameraSettings } from './camera-settings';
+import { PrinterSettings } from './printer-settings';
 import { QRDownloads } from './qr-downloads';
 import { KioskControls } from './kiosk-controls';
 import { KioskState } from '../shared/kiosk-state';
 
 @Component({
   selector: 'app-admin',
-  imports: [DeveloperSettings, CameraSettings, QRDownloads, KioskControls],
+  imports: [DeveloperSettings, CameraSettings, PrinterSettings, QRDownloads, KioskControls],
   template: `
     <section class="panel">
       <div class="section-header"><h1>{{ i18n.text('common.admin') }}</h1>
@@ -26,6 +27,7 @@ import { KioskState } from '../shared/kiosk-state';
         </dl>
         <h2>{{ i18n.text('admin.storage') }}</h2><p class="storage">{{ data.storage }}</p>
         <app-camera-settings />
+        @defer (on immediate) { <app-printer-settings /> }
         @defer (on immediate) { <app-qr-downloads /> }
         @defer (on immediate) { <app-developer-settings /> }
         <h2>{{ i18n.text('admin.recent') }}</h2>

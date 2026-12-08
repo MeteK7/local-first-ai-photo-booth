@@ -32,6 +32,7 @@ from app.kiosk import KioskMode, kiosk_timer, router as kiosk_router
 from app.media import MEDIA_AREAS, prepare_storage
 from app.photos import router as photos_router
 from app.printing import print_worker, router as printing_router
+from app.printer_settings import router as printer_settings_router
 from app.sessions import router as sessions_router
 
 log = logging.getLogger("uvicorn.error")
@@ -163,6 +164,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(downloads_router)
     app.include_router(delivery_admin_router)
     app.include_router(printing_router)
+    app.include_router(printer_settings_router)
     app.include_router(creative_router)
     app.include_router(legacy_effect_router)
     app.include_router(admin_router)

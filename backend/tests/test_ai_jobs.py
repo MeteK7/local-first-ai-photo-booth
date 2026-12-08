@@ -121,7 +121,7 @@ def test_consent_ownership_idempotency_async_selected_input_and_existing_deliver
         cfg.printer_name = "mock-printer"
         monkeypatch.setattr(printing, "printer_configured", lambda _: True)
         sent = []
-        def spool(job, path, layout):
+        def spool(job, path, layout, settings=None):
             sent.append(path.read_bytes())
             return printing.SpoolResult(printing.PrintState.SENT, "Printed")
         monkeypatch.setattr(printing, "windows_job", spool)

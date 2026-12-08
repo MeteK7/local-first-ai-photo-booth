@@ -3,14 +3,14 @@
 import asyncio
 import json
 import logging
-import os
 import subprocess
 import sys
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
@@ -19,12 +19,13 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, sel
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.config import ROOT, Settings
+from app.config import Settings
 from app.db import Base
 from app.i18n import UiMessage, legacy_messages
 from app.media import save_jpeg
 from app.multi_photo import StripLayout
 from app.photos import Filmstrip, require_session, stored_asset_path, stored_file
+from app.printer_settings import printer_command, read_selection, selection_arguments
 from app.results import RESULT_AREAS, PhotoResultKind, require_owned_result
 
 router = APIRouter(prefix="/api/sessions/current/photos/print-jobs", tags=["printing"])
@@ -145,18 +146,23 @@ def request_print(body: PrintRequest, request: Request, response: Response,
         return job
 
 
-def windows_job(job: PrintJob, image: Path | None, layout: str = "Photo") -> SpoolResult:
-    executable = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    command = [
-        str(executable), "-NoProfile", "-NonInteractive", "-File", str(ROOT / "scripts/print-jpeg.ps1"),
-        "-Action", "Submit" if image is not None else "Status",
-        "-Printer", job.printer, "-Document", f"Photo Booth {job.id}",
-    ]
+def windows_job(job: PrintJob, image: Path | None, layout: str = "Photo", settings: Settings | None = None) -> SpoolResult:
+    command = printer_command("Submit" if image is not None else "Status", job.printer)
+    command.extend(["-Document", f"Photo Booth {job.id}"])
     if image is not None:
         command.extend(["-Layout", layout, "-ImagePath", str(image)])
+        if settings is not None:
+            try:
+                command.extend(selection_arguments(settings, read_selection(settings)))
+            except (OSError, ValueError, KeyError, TypeError):
+                return SpoolResult(PrintState.FAILED, "Windows could not prepare the selected print settings. Check Printer Settings.")
     try:
-        result = subprocess.run(command, capture_output=True, timeout=SUBMISSION_TIMEOUT if image else 8,
-                                creationflags=subprocess.CREATE_NO_WINDOW, check=True)
+        with ExitStack() as files:
+            if image is not None and settings is not None:
+                spool = files.enter_context(TemporaryDirectory(prefix="print-", dir=settings.data_root / "temporary"))
+                command.extend(["-SpoolDirectory", spool])
+            result = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=SUBMISSION_TIMEOUT if image else 8,
+                                    creationflags=subprocess.CREATE_NO_WINDOW, check=True)
         report = json.loads(result.stdout)
         state = PrintState(report["state"])
         detail = report["detail"]
@@ -246,7 +252,7 @@ def process_print_queue(settings: Settings, sessions, runtime=None) -> None:
         except (OSError, ValueError):
             result = SpoolResult(PrintState.FAILED, "The saved image is unavailable for printing.")
         else:
-            result = windows_job(job, image, layout)
+            result = windows_job(job, image, layout, settings)
     with sessions.begin() as db:
         current = db.get(PrintJob, job.id, with_for_update=True)
         if current is not None and current.state == job.state and current.updated_at == job.updated_at:

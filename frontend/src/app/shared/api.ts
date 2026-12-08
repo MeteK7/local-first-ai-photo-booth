@@ -132,6 +132,30 @@ export interface Overview {
 }
 
 export type CameraMode = 'auto' | 'nikon' | 'logitech';
+export type PrintCrop = 'start' | 'center' | 'end';
+export interface PrinterSelection {
+  mode: 'bordered' | 'borderless';
+  media: string | null;
+  quality: string | null;
+  resolution: string | null;
+  crop_x: PrintCrop;
+  crop_y: PrintCrop;
+}
+export interface PrinterCapabilities {
+  driver: string;
+  paper: string;
+  borderless: boolean;
+  media: { id: string; label: string }[];
+  quality: { id: string; label: string }[];
+  resolution: { id: string; label: string }[];
+  native_profile: boolean;
+}
+export interface PrinterSettingsView {
+  printer: string | null;
+  selection: PrinterSelection;
+  capabilities: PrinterCapabilities | null;
+  detail: string | null;
+}
 
 export interface CameraStatus {
   state: 'unavailable' | 'ready' | 'busy' | 'blocked';
@@ -303,6 +327,13 @@ export class Api {
   cameraSettings() { return firstValueFrom(this.http.get<CameraStatus>('/api/admin/camera/settings')); }
   setCameraMode(mode: CameraMode) {
     return firstValueFrom(this.http.put<CameraStatus>('/api/admin/camera/settings', { mode }));
+  }
+  printerSettings() { return firstValueFrom(this.http.get<PrinterSettingsView>('/api/admin/printer/settings')); }
+  printerOptions(selection: PrinterSelection) {
+    return firstValueFrom(this.http.post<PrinterCapabilities>('/api/admin/printer/options', selection));
+  }
+  savePrinterSettings(selection: PrinterSelection) {
+    return firstValueFrom(this.http.put<PrinterSelection>('/api/admin/printer/settings', selection));
   }
   liveView() { return firstValueFrom(this.http.get(`${photos}/live-view`, { responseType: 'blob' })); }
   latestPhoto() { return firstValueFrom(this.http.get<Photo | null>(`${photos}/latest`)); }

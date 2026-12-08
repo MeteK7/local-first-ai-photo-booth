@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import text
@@ -24,7 +25,7 @@ from app.downloads import DownloadLink, create_delivery_app
 from app.main import create_app
 from app.media import asset_path, save_jpeg, save_original
 from app.photos import Filmstrip, OriginalPhoto
-from app import printing
+from app import printer_settings, printing
 from app.ai_photos import AIJob
 from app.creative import CreativeResult, claim_result, run_render
 from app.creative_renderers import CATALOG, render
@@ -105,6 +106,43 @@ def test_admin_requires_login_and_logout_revokes_cookie(settings):
         assert client.put("/api/admin/camera/settings", json={"mode": "nikon"}, headers=HEADERS).status_code == 401
     with TestClient(create_app(settings), base_url=BASE) as restarted:
         assert restarted.app.state.camera.mode == "logitech"
+
+
+def test_printer_settings_validate_and_survive_app_restart(settings, monkeypatch):
+    cfg = settings.model_copy(update={"printer_name": "Test booth printer"})
+    path = "/api/admin/printer/settings"
+    actions = []
+
+    def fake_driver(current, action, selection):
+        assert current.printer_name == cfg.printer_name
+        actions.append((action, selection))
+        if selection.quality not in (None, "driver-option"):
+            raise HTTPException(422, "Driver rejected this quality.")
+        return {
+            "state": "ready", "driver": "Test driver", "paper": "101.6 x 152.4 mm", "borderless": True,
+            "quality": [{"id": "driver-option", "label": "Driver option"}],
+            "media": [], "resolution": [], "native_profile": False,
+        }
+
+    monkeypatch.setattr(printer_settings, "driver_report", fake_driver)
+    first = create_app(cfg)
+    username, password = f"printer-{uuid4()}", token_urlsafe(24)
+    with first.state.db.begin() as db:
+        db.add(AdminUser(username=username, password_hash=hash_password(password)))
+    with TestClient(first, base_url=BASE) as client:
+        assert client.get(path).status_code == 401
+        assert client.post("/api/admin/login", json={"username": username, "password": password}, headers=HEADERS).status_code == 200
+        assert client.get(path).json()["selection"]["mode"] == "bordered"
+        request = {"mode": "borderless", "quality": "driver-option", "crop_y": "end"}
+        saved = client.put(path, json=request, headers=HEADERS)
+        assert saved.status_code == 200
+        rejected = client.put(path, json={**request, "quality": "unknown"}, headers=HEADERS)
+        assert rejected.status_code == 422
+        assert actions[-1][0] == "Validate"
+        assert actions[-2][0] == "Validate"
+    with TestClient(create_app(cfg), base_url=BASE) as restarted:
+        assert restarted.post("/api/admin/login", json={"username": username, "password": password}, headers=HEADERS).status_code == 200
+        assert restarted.get(path).json()["selection"] == saved.json()
 
 
 def test_photo_files_are_scoped_to_the_active_session(settings):
@@ -275,7 +313,7 @@ def test_print_job_retries_safe_failure_and_deduplicates(settings, monkeypatch):
         printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer."),
     ])
 
-    def spool(job, image, layout="Photo"):
+    def spool(job, image, layout="Photo", settings=None):
         queued_calls.append((job.id, image))
         return next(outcomes)
 
@@ -383,7 +421,7 @@ def test_multi_photo_resumes_and_delivers_the_same_result(settings, monkeypatch,
     lan_app = create_delivery_app(settings.model_copy(update={"download_bind": interface}), app.state.db)
     submitted = []
 
-    def print_image(job, image, profile):
+    def print_image(job, image, profile, settings=None):
         submitted.append((job.filmstrip_id, image.read_bytes(), profile))
         return printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer.")
 
@@ -600,7 +638,7 @@ def test_creative_results_are_local_and_deliver_the_selected_jpeg(settings, monk
     lan = create_delivery_app(settings.model_copy(update={"download_bind": interface}), app.state.db)
     spool_calls = []
 
-    def spool(job, image, layout="Photo"):
+    def spool(job, image, layout="Photo", settings=None):
         spool_calls.append((str(job.creative_id), image.read_bytes()))
         return printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer.")
 
