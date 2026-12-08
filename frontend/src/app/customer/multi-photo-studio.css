@@ -63,3 +63,9 @@
   .multi-photo-actions :is(a, button) { padding-inline: 8px; font-size: .92rem; }
   .multi-photo-stage { min-block-size: 300px; }
 }
+
+@media (min-width: 601px) {
+  .multi-photo-selection .multi-photo-collections:has(.multi-mixed-collection):has(.multi-birthday-collection):has(.multi-new-year-collection) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr);
+  }
+}

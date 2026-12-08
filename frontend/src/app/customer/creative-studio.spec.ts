@@ -78,6 +78,28 @@ async function setUp(prepared: PreparedTreatment[] | Promise<PreparedTreatment[]
 }
 
 describe('Creative Studio', () => {
+  it('keeps the single-photo Mixed catalog collapsed and offers both Paint layouts in English and Turkish', async () => {
+    const { fixture, http, element, button, completeTreatment } = await setUp();
+    fixture.componentInstance.treatments.update(items=>[...items,...['landscape','portrait'].map(shape=>({
+      id:'mixed-paint-'+shape,name:'Paint',description:'',category:'mixed-frame' as const,result:null,
+      preview:'/paint-'+shape+'.jpg',preview_width:shape==='portrait'?240:360,preview_height:shape==='portrait'?360:240,
+    }))]);
+    fixture.detectChanges();
+    expect(element.querySelector('#studio-mixed-options')?.hasAttribute('hidden')).toBe(true);
+    button('Mixed').click();fixture.detectChanges();
+    expect(element.querySelectorAll('#studio-mixed-options .studio-frame-template')).toHaveLength(2);
+    await completeTreatment('mixed-paint-portrait','paint-portrait');
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos+'/creative/paint-portrait/preview');
+    TestBed.inject(I18n).select('tr');fixture.detectChanges();
+    expect(button('Karma')).toBeDefined();
+    expect(button('Klasik Paint · Yatay')).toBeDefined();
+    TestBed.inject(I18n).select('en');fixture.detectChanges();
+    button('Classic Paint · Landscape').click();
+    await completeTreatment('mixed-paint-landscape','paint-landscape');
+    expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(photos+'/creative/paint-landscape/download');
+    TestBed.inject(I18n).select('en');http.verify();fixture.destroy();
+  });
+
   it('shows all four single-shot birthday frames and delivers the selected creative result', async () => {
     const { fixture, http, element, button, completeTreatment, prepare } = await setUp();
     fixture.componentInstance.treatments.update(items => [...items, ...['cake', 'colorful', 'burgundy', 'collage'].map(id => ({

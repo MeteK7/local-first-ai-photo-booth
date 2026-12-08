@@ -16,7 +16,7 @@ from app.i18n import LocalizedError
 from app.motion_study import MOTION_DESIGNS, motion_preview
 from app.multi_photo import (
     BirthdayPlan, DEFAULT_PLAN, LEGACY_STRIP_FILENAME, MAX_FRAMES, MIN_FRAMES, BetweenFramesPlan, CaptureDirections, CapturePlan,
-    MiniScenePlan, MotionStudyLayout, MotionStudyPlan, NewYearPlan, NewYearTemplate, SignatureStripPlan,
+    MixedPlan, MiniScenePlan, MotionStudyLayout, MotionStudyPlan, NewYearPlan, NewYearTemplate, SignatureStripPlan,
     StripLayout, TimeSculpturePlan, capture_directions,
 )
 from app.birthday import TEMPLATES as BIRTHDAY_TEMPLATES
@@ -143,6 +143,7 @@ def multi_photo_studio(request: Request):
         "default_plan": DEFAULT_PLAN,
         "counts": list(range(MIN_FRAMES, MAX_FRAMES + 1)),
         "birthday": [{"id": t, "default_plan": BirthdayPlan(template=t), "preview": f"/api/sessions/multi-photo-studio/birthday/{t}/preview"} for t in BIRTHDAY_TEMPLATES],
+        "mixed": [{"id": "comic-heroes", "default_plan": MixedPlan(), "preview": "/api/sessions/multi-photo-studio/mixed/comic-heroes/preview", "preview_width": 480, "preview_height": 720, "size": "4 × 6 in"}],
         "new_year": [
             {"id": template, "default_plan": NewYearPlan(template=template, count=template.count),
              "preview": f"/api/sessions/multi-photo-studio/new-year/{template}/preview?v=10",
@@ -269,3 +270,11 @@ def birthday_sample(template: str, name: str = ""):
     except ValueError:
         raise HTTPException(422, "Invalid birthday personalization") from None
     return Response(sample(plan), media_type="image/jpeg", headers={"Cache-Control":"no-store"})
+
+
+@router.get("/multi-photo-studio/mixed/{template}/preview")
+def preview_mixed(template: str):
+    if template != "comic-heroes":
+        raise HTTPException(404, "This Mixed template is unavailable.")
+    from app.mixed_multi import mixed_preview
+    return Response(mixed_preview(), media_type="image/jpeg")

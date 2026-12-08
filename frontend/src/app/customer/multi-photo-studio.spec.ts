@@ -188,3 +188,38 @@ describe('Multi-photo New Year frames', () => {
     fixture.destroy();
   });
 });
+
+
+describe('Mixed multi-photo catalog', () => {
+  it('starts collapsed, shows Comic Heroes and submits a fixed four-photo plan in both languages', async () => {
+    TestBed.configureTestingModule({ providers: [provideTranslateService(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    vi.spyOn(TestBed.inject(Router),'navigateByUrl').mockResolvedValue(true);
+    const fixture=TestBed.createComponent(MultiPhotoStudio), http=TestBed.inject(HttpTestingController);
+    TestBed.inject(I18n).select('en'); fixture.detectChanges();
+    http.expectOne('/api/sessions/current').flush(null); await Promise.resolve();
+    const plan={experience:'mixed',version:1,template:'comic-heroes',count:4};
+    http.expectOne('/api/sessions/multi-photo-studio').flush({
+      default_plan:{experience:'signature-strip',version:1,count:3,layout:'vertical'},counts:[2,3,4,5,6],layouts:[],
+      mixed:[{id:'comic-heroes',default_plan:plan,preview:'/comic-preview',preview_width:480,preview_height:720,size:'4 × 6 in'}],
+    });
+    await fixture.whenStable(); fixture.detectChanges();
+    const element=fixture.nativeElement as HTMLElement;
+    const toggle=element.querySelector<HTMLButtonElement>('[aria-controls="multi-mixed-options"]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(element.querySelector('#multi-mixed-options')).toBeNull();
+    toggle.click(); fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    element.querySelector<HTMLButtonElement>('#multi-mixed-options button')!.click();fixture.detectChanges();
+    expect(fixture.componentInstance.plan()).toEqual(plan);
+    expect(element.querySelector('.multi-photo-caption h2')?.textContent).toBe('Comic Heroes');
+    expect(element.querySelector('[aria-labelledby="photo-count-label"]')).toBeNull();
+    expect(element.querySelector('.multi-photo-stage img')?.getAttribute('src')).toBe('/comic-preview');
+    TestBed.inject(I18n).select('tr');fixture.detectChanges();
+    expect(toggle.textContent).toContain('Karma');
+    expect(element.querySelector('.multi-photo-caption h2')?.textContent).toBe('Çizgi Roman Kahramanları');
+    element.querySelector<HTMLButtonElement>('.multi-photo-actions button')!.click();
+    const request=http.expectOne('/api/sessions');
+    expect(request.request.body).toEqual({experience:'filmstrip',multi_photo_plan:plan});request.flush({});
+    await fixture.whenStable();http.verify();fixture.destroy();
+  });
+});

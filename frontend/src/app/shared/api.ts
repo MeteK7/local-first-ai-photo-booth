@@ -81,7 +81,9 @@ export interface NewYearChoice {
 
 export interface BirthdayPlan { experience: 'birthday'; version: 1; template: string; count: 4; name: string; }
 export interface BirthdayChoice { id: string; default_plan: BirthdayPlan; preview: string; }
-export type CapturePlan = BirthdayPlan | SignatureStripPlan | CreativePlan | NewYearPlan;
+export interface MixedPlan { experience: 'mixed'; version: 1; template: 'comic-heroes'; count: 4; }
+export interface MixedChoice { id: string; default_plan: MixedPlan; preview: string; preview_width: number; preview_height: number; size: string; }
+export type CapturePlan = MixedPlan | BirthdayPlan | SignatureStripPlan | CreativePlan | NewYearPlan;
 
 export interface CaptureDirections {
   title: string;
@@ -109,6 +111,7 @@ export interface MultiPhotoCatalog {
   counts: number[];
   layouts: (CompositionGeometry & { id: StripLayout; name: string })[];
   motion_layouts?: MotionLayoutChoice[];
+  mixed?: MixedChoice[];
   birthday?: BirthdayChoice[];
   new_year?: NewYearChoice[];
   creative?: {
@@ -211,7 +214,7 @@ export interface CreativeTreatment {
   id: string;
   name: string;
   description: string;
-  category?: 'treatment' | 'frame' | 'new-year-frame' | 'birthday-frame';
+  category?: 'treatment' | 'frame' | 'new-year-frame' | 'birthday-frame' | 'mixed-frame';
   result: CreativeResult | null;
   preview?: string | null;
   preview_width?: number | null;

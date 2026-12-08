@@ -122,6 +122,14 @@ class NewYearPlan(BaseModel):
         return self
 
 
+class MixedPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    experience: Literal["mixed"] = "mixed"
+    version: Literal[1] = 1
+    template: Literal["comic-heroes"] = "comic-heroes"
+    count: Literal[4] = 4
+
+
 class BirthdayPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     experience: Literal["birthday"] = "birthday"
@@ -143,7 +151,7 @@ class BirthdayPlan(BaseModel):
 MINI_SCENE_BEATS = ("Setup", "Action", "Reaction", "Ending")
 SCULPTURE_POSITIONS = ("Left", "Center", "Right")
 CreativePlan = BetweenFramesPlan | MotionStudyPlan | MiniScenePlan | TimeSculpturePlan
-CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan | BirthdayPlan
+CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan | BirthdayPlan | MixedPlan
 
 DEFAULT_PLAN = SignatureStripPlan()
 LEGACY_STRIP_FILENAME = "classic-filmstrip.jpg"

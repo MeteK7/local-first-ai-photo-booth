@@ -787,3 +787,51 @@ def test_birthday_single_names_are_immutable_variants_and_restored(settings):
             assert db.get(CreativeResult,UUID(first)).personalized_name == "İpek"
             assert db.get(CreativeResult,UUID(second)).personalized_name == "Şule"
         assert client.post(STUDIO,headers=HEADERS,json={"asset_id":str(asset),"treatment":"birthday-burgundy","name":"x"*33}).status_code == 422
+
+
+def test_mixed_comic_capture_composition_and_download(settings):
+    settings=settings.model_copy(update={"kiosk_enabled":False})
+    app=create_app(settings)
+    with TestClient(app,base_url=BASE) as client:
+        plan={"experience":"mixed","version":1,"template":"comic-heroes","count":4}
+        session=client.post("/api/sessions",headers=HEADERS,json={"experience":"filmstrip","multi_photo_plan":plan}).raise_for_status().json()
+        assert client.get("/api/sessions/current").json()["multi_photo_plan"]==plan
+        filmstrip=PHOTOS+"/filmstrip"
+        assert client.get(filmstrip).json()["required"]==4
+        assert client.post(filmstrip,headers=HEADERS).status_code==409
+        ids=[seed_original(app,settings,session["id"],sample_jpeg()) for _ in range(4)]
+        result=client.post(filmstrip,headers=HEADERS).raise_for_status().json()
+        assert (result["width"],result["height"])==(1200,1800)
+        assert client.post(filmstrip,headers=HEADERS).json()["id"]==result["id"]
+        url=filmstrip+"/"+result["id"]
+        preview=client.get(url+"/preview").raise_for_status()
+        download=client.get(url+"/download").raise_for_status()
+        assert preview.content==download.content
+        assert 'mixed.jpg' in download.headers["content-disposition"]
+        assert all(asset_path(settings.data_root,"originals",asset).is_file() for asset in ids)
+
+
+def test_single_photo_mixed_paint_layouts_render_and_download(settings):
+    settings=settings.model_copy(update={"kiosk_enabled":False})
+    app=create_app(settings)
+    with TestClient(app,base_url=BASE) as client:
+        session=client.post("/api/sessions",headers=HEADERS).raise_for_status().json()
+        asset=seed_original(app,settings,session["id"],sample_jpeg())
+        catalog=client.get(STUDIO,params={"asset_id":str(asset)}).raise_for_status().json()
+        mixed=[item for item in catalog if item["category"]=="mixed-frame"]
+        assert {item["id"] for item in mixed}=={"mixed-paint-portrait","mixed-paint-landscape"}
+        for item in mixed:
+            result=client.post(STUDIO,headers=HEADERS,json={"asset_id":str(asset),"treatment":item["id"]}).raise_for_status().json()
+            deadline=monotonic()+15
+            while monotonic()<deadline:
+                current=client.get(STUDIO,params={"asset_id":str(asset)}).raise_for_status().json()
+                selected=next(t["result"] for t in current if t["id"]==item["id"])
+                if selected and selected["state"] in ("completed","failed"): break
+                sleep(.1)
+            assert selected["state"]=="completed"
+            assert selected["id"]==result["id"]
+            preview=client.get(STUDIO+"/"+result["id"]+"/preview").raise_for_status()
+            download=client.get(STUDIO+"/"+result["id"]+"/download").raise_for_status()
+            assert preview.content==download.content
+            with Image.open(BytesIO(download.content)) as image:
+                assert image.size == ((1024,1536) if item["id"].endswith("portrait") else (1536,1024))

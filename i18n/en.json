@@ -677,5 +677,14 @@
   "studio.treatment.birthday-burgundy.name": "Burgundy Birthday",
   "studio.treatment.birthday-burgundy.description": "A birthday celebration around your photograph.",
   "studio.treatment.birthday-collage.name": "Birthday Collage",
-  "studio.treatment.birthday-collage.description": "A birthday celebration around your photograph."
+  "studio.treatment.birthday-collage.description": "A birthday celebration around your photograph.",
+  "studio.mixedCollection": "Mixed",
+  "studio.mixed.comic-heroes.name": "Comic Heroes",
+  "studio.mixed.comic-heroes.description": "Four heroic poses in a bold comic-book poster.",
+  "studio.experience.mixed.name": "Mixed",
+  "studio.experience.mixed.intro": "Strike four heroic poses for your comic poster.",
+  "studio.treatment.mixed-paint-portrait.name": "Classic Paint · Portrait",
+  "studio.treatment.mixed-paint-landscape.name": "Classic Paint · Landscape",
+  "studio.treatment.mixed-paint-portrait.description": "Your portrait inside a classic Paint canvas.",
+  "studio.treatment.mixed-paint-landscape.description": "Your photo inside a wide classic Paint canvas."
 }

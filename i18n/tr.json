@@ -677,5 +677,14 @@
   "studio.treatment.birthday-burgundy.name": "Bordo Doğum Günü",
   "studio.treatment.birthday-burgundy.description": "Fotoğrafınızın etrafında bir doğum günü kutlaması.",
   "studio.treatment.birthday-collage.name": "Doğum Günü Kolajı",
-  "studio.treatment.birthday-collage.description": "Fotoğrafınızın etrafında bir doğum günü kutlaması."
+  "studio.treatment.birthday-collage.description": "Fotoğrafınızın etrafında bir doğum günü kutlaması.",
+  "studio.mixedCollection": "Karma",
+  "studio.mixed.comic-heroes.name": "Çizgi Roman Kahramanları",
+  "studio.mixed.comic-heroes.description": "Canlı bir çizgi roman posterinde dört kahramanca poz.",
+  "studio.experience.mixed.name": "Karma",
+  "studio.experience.mixed.intro": "Çizgi roman posteriniz için dört kahramanca poz verin.",
+  "studio.treatment.mixed-paint-portrait.name": "Klasik Paint · Dikey",
+  "studio.treatment.mixed-paint-landscape.name": "Klasik Paint · Yatay",
+  "studio.treatment.mixed-paint-portrait.description": "Portre fotoğrafınız klasik Paint tuvalinde.",
+  "studio.treatment.mixed-paint-landscape.description": "Fotoğrafınız geniş bir klasik Paint tuvalinde."
 }
