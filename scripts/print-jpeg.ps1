@@ -4,10 +4,10 @@ param(
     [string]$Document,
     [ValidateSet('Photo','Filmstrip','HorizontalStrip')][string]$Layout = 'Photo',
     [string]$ImagePath,
+    [ValidateRange(1,10)][int]$Copies = 1,
     [string]$ConfigBase64,
     [string]$DriverProfileDirectory,
     [string]$PreviewPath,
-    [string]$SpoolDirectory,
     [ValidateSet('bordered','borderless')][string]$Mode = 'bordered'
 )
 
@@ -49,7 +49,8 @@ if ($Action -eq 'Status') {
 $submitting = $false
 $server = $null
 $queue = $null
-$xpsPath = $null
+$gdiDocument = $null
+$gdiImage = $null
 try {
     Add-Type -AssemblyName System.Printing,ReachFramework,PresentationFramework,PresentationCore,WindowsBase
     . (Join-Path $PSScriptRoot 'print-driver.ps1')
@@ -155,8 +156,33 @@ try {
     $orientation = if ($Layout -eq 'HorizontalStrip' -or ($Layout -eq 'Photo' -and $bitmap.PixelWidth -gt $bitmap.PixelHeight)) {
         'Landscape'
     } else { 'Portrait' }
-    $job = Resolve-PrintJob $queue $config $orientation $DriverProfileDirectory
+    $job = Resolve-PrintJob $queue $config $orientation $DriverProfileDirectory $Copies
     $rect = Get-PhotoRectangle $job $config $Layout $bitmap.PixelWidth $bitmap.PixelHeight
+    . (Join-Path $PSScriptRoot 'print-gdi.ps1')
+    $gdiImage = [Drawing.Image]::FromFile($ImagePath)
+    $rotations = @{
+        2='RotateNoneFlipX'; 3='Rotate180FlipNone'; 4='Rotate180FlipX'
+        5='Rotate90FlipX'; 6='Rotate90FlipNone'; 7='Rotate270FlipX'; 8='Rotate270FlipNone'
+    }
+    if ($exif -and $rotations.ContainsKey([int]$exif)) {
+        $gdiImage.RotateFlip([Drawing.RotateFlipType]$rotations[[int]$exif])
+    }
+    $gdiDocument = New-BoothPrintDocument $queue $job $rect $gdiImage $Document ($Action -eq 'Preview')
+    if ($Action -eq 'Submit') {
+        $submitting = $true
+        $gdiDocument.Print()
+        Write-Result 'submitted' 'Queued in Windows. Waiting for the printer status.'
+        return
+    }
+    $gdiDocument.Print()
+    $gdiPages = $gdiDocument.PrintController.GetPreviewPageInfo()
+    try {
+        if ($gdiPages.Count -ne 1 -or
+            [Math]::Abs($gdiPages[0].PhysicalSize.Width - $job.width * 100 / 96) -gt 2 -or
+            [Math]::Abs($gdiPages[0].PhysicalSize.Height - $job.height * 100 / 96) -gt 2) {
+            throw 'The GDI preview did not use the expected 4R paper and orientation.'
+        }
+    } finally { foreach ($gdiPage in $gdiPages) { $gdiPage.Image.Dispose() } }
 
     $page = [Windows.Documents.FixedPage]::new()
     $page.Width = $job.width
@@ -176,14 +202,8 @@ try {
     $page.Arrange([Windows.Rect]::new(0, 0, $job.width, $job.height))
     $page.UpdateLayout()
 
-    if ($Action -eq 'Preview') {
-        if (-not $PreviewPath) { throw 'Specify an XPS file for the preview.' }
-        $xpsPath = $PreviewPath
-    } else {
-        $directory = if ($SpoolDirectory) { $SpoolDirectory } else { [IO.Path]::GetTempPath() }
-        $xpsPath = Join-Path $directory "$([guid]::NewGuid()).xps"
-    }
-    $xps = [Windows.Xps.Packaging.XpsDocument]::new($xpsPath, [IO.FileAccess]::Write)
+    if (-not $PreviewPath) { throw 'Specify an XPS file for the preview.' }
+    $xps = [Windows.Xps.Packaging.XpsDocument]::new($PreviewPath, [IO.FileAccess]::Write)
     try { [Windows.Xps.Packaging.XpsDocument]::CreateXpsDocumentWriter($xps).Write($page, $job.ticket) }
     finally { $xps.Close() }
     if ($Action -eq 'Preview') {
@@ -192,27 +212,25 @@ try {
             width = $job.width; height = $job.height; x = $rect.X; y = $rect.Y
             image_width = $rect.Width; image_height = $rect.Height
             pixel_width = $bitmap.PixelWidth; pixel_height = $bitmap.PixelHeight
+            copies = $gdiDocument.PrinterSettings.Copies
             quality = Get-SelectedPrintId $job.ticket 'PageOutputQuality'
             resolution = Get-SelectedPrintId $job.ticket 'PageResolution'
         } | ConvertTo-Json -Compress
         return
     }
-    $submitting = $true
-    $submittedJob = $queue.AddJob($Document, $xpsPath, $false, $job.ticket)
-    $submittedJob.Dispose()
-    try { Write-SpoolStatus }
-    catch { Write-Result 'submitted' 'Queued in Windows. Waiting for the printer status.' }
 } catch {
+    $cause = $_.Exception.GetBaseException()
+    [Console]::Error.WriteLine(("{0} HRESULT 0x{1:X8}" -f $cause.GetType().Name, $cause.HResult))
     if ($submitting) {
         Write-Result 'unknown' 'Check the output tray or ask the booth operator to check the print queue.'
     } else {
-        [Console]::Error.WriteLine($_.ToString())
         Write-Result 'failed' $(if ($Action -eq 'Submit') {
             'Windows could not prepare the selected print settings. Check Printer Settings.'
         } else { $_.Exception.Message })
     }
 } finally {
+    if ($gdiDocument) { $gdiDocument.Dispose() }
+    if ($gdiImage) { $gdiImage.Dispose() }
     if ($queue) { $queue.Dispose() }
     if ($server) { $server.Dispose() }
-    if ($xpsPath -and $Action -eq 'Submit') { [IO.File]::Delete($xpsPath) }
 }

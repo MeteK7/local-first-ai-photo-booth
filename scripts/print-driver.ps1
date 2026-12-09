@@ -112,7 +112,7 @@ function Get-NativePrintProfile($queue, [string]$directory, [string]$mode) {
     return [pscustomobject]@{ ticket = $queue.UserPrintTicket; saved = $false }
 }
 
-function Resolve-PrintJob($queue, $config, [string]$orientation, [string]$directory) {
+function Resolve-PrintJob($queue, $config, [string]$orientation, [string]$directory, [int]$copies = 1) {
     $keyword = 'http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords'
     $mode = if ($config.mode -eq 'borderless') { 'borderless' } else { 'bordered' }
     $profile = Get-NativePrintProfile $queue $directory $mode
@@ -121,13 +121,16 @@ function Resolve-PrintJob($queue, $config, [string]$orientation, [string]$direct
     $border = if ($mode -eq 'borderless') { 'Borderless' } else { 'None' }
     $delta = [System.Printing.PrintTicket]::new()
     $delta.PageOrientation = $orientation
-    $delta.CopyCount = 1
+    $delta.CopyCount = $copies
     $choices = Read-PrintXml ($queue.GetPrintCapabilitiesAsXml($ticket))
     $borderOptions = @(Get-PrintOptions $choices 'PageBorderless')
     if ($mode -eq 'borderless' -or $borderOptions.Count -gt 0) { $delta.PageBorderless = $border }
     $ticket = $queue.MergeAndValidatePrintTicket($ticket, $delta).ValidatedPrintTicket
     $ticket = Resolve-PrintChoice $queue $ticket 'PageOutputQuality' $config.quality 'print quality'
     $ticket = Resolve-PrintChoice $queue $ticket 'PageResolution' $config.resolution 'resolution'
+    if ($ticket.CopyCount -ne $copies -and ($copies -ne 1 -or $null -ne $ticket.CopyCount)) {
+        throw 'The Windows driver did not retain the requested number of copies.'
+    }
     foreach ($entry in @(@('PageMediaType', $config.media), @('PageOutputQuality', $config.quality), @('PageResolution', $config.resolution))) {
         if ($entry[1] -and (Get-SelectedPrintId $ticket $entry[0]) -ne $entry[1]) {
             throw 'The driver changed one of the selected settings. Choose a compatible paper, quality and resolution.'

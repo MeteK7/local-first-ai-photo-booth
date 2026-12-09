@@ -311,10 +311,12 @@ def test_print_job_retries_safe_failure_and_deduplicates(settings, monkeypatch):
         printing.SpoolResult(printing.PrintState.FAILED, "The printer is offline."),
         printing.SpoolResult(printing.PrintState.SUBMITTED, "Queued in Windows."),
         printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer."),
+        printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer."),
+        printing.SpoolResult(printing.PrintState.UNKNOWN, "Check the output tray."),
     ])
 
     def spool(job, image, layout="Photo", settings=None):
-        queued_calls.append((job.id, image))
+        queued_calls.append((job.id, image, job.copies))
         return next(outcomes)
 
     monkeypatch.setattr(printing, "windows_job", spool)
@@ -332,11 +334,13 @@ def test_print_job_retries_safe_failure_and_deduplicates(settings, monkeypatch):
         settings.printer_name = "Isolated test queue"
         assert other.get(endpoint, params=result).status_code == 404
         assert other.post(endpoint, json=result, headers=HEADERS).status_code == 404
-        started = owner.post(endpoint, json=result, headers=HEADERS)
-        assert started.status_code == 202 and started.json()["state"] == "queued"
+        assert owner.post(endpoint, json={**result, "copies": 11}, headers=HEADERS).status_code == 422
+        started = owner.post(endpoint, json={**result, "copies": 5}, headers=HEADERS)
+        assert started.status_code == 202 and started.json()["state"] == "queued" and started.json()["copies"] == 5
         job_id = started.json()["id"]
         duplicate = owner.post(endpoint, json=result, headers=HEADERS)
         assert duplicate.status_code == 200 and duplicate.json()["id"] == job_id
+        assert owner.post(endpoint, json={**result, "after_job_id": job_id}, headers=HEADERS).status_code == 409
         printing.process_print_queue(settings, app.state.db)
         failed = owner.get(endpoint, params=result).json()
         assert failed["state"] == "failed" and "offline" in failed["detail"]
@@ -348,15 +352,34 @@ def test_print_job_retries_safe_failure_and_deduplicates(settings, monkeypatch):
         printing.process_print_queue(settings, app.state.db)
         assert owner.post(endpoint, json=result, headers=HEADERS).json()["state"] == "sent"
         path = asset_path(settings.data_root, "originals", asset)
-        assert queued_calls == [(UUID(job_id), path), (UUID(job_id), path), (UUID(job_id), None)]
+        assert queued_calls == [(UUID(job_id), path, 5), (UUID(job_id), path, 5), (UUID(job_id), None, 5)]
+
+        repeat = {**result, "after_job_id": job_id, "copies": 2}
+        assert other.post(endpoint, json=repeat, headers=HEADERS).status_code == 404
+        second = owner.post(endpoint, json=repeat, headers=HEADERS)
+        assert second.status_code == 202 and second.json()["copies"] == 2
+        next_id = second.json()["id"]
+        assert next_id != job_id
+        duplicate = owner.post(endpoint, json=repeat, headers=HEADERS)
+        assert duplicate.status_code == 200 and duplicate.json()["id"] == next_id
+        printing.process_print_queue(settings, app.state.db)
+        assert queued_calls[-1] == (UUID(next_id), path, 2)
+        assert owner.get(endpoint, params=result).json()["id"] == next_id
+        assert owner.post(endpoint, json=repeat, headers=HEADERS).json()["id"] == next_id
 
         with app.state.db.begin() as db:
-            job = db.get(printing.PrintJob, UUID(job_id))
+            job = db.get(printing.PrintJob, UUID(next_id))
             job.state = printing.PrintState.SUBMITTING
             job.updated_at = datetime.now(UTC) - timedelta(minutes=2)
         printing.process_print_queue(settings, app.state.db)
         assert owner.post(endpoint, json=result, headers=HEADERS).json()["state"] == "unknown"
-        assert len(queued_calls) == 3
+        unknown_repeat = {**result, "after_job_id": next_id}
+        assert owner.post(endpoint, json=unknown_repeat, headers=HEADERS).status_code == 409
+        assert owner.post(endpoint, json={**unknown_repeat, "confirmed_uncertain": True}, headers=HEADERS).status_code == 202
+        assert len(queued_calls) == 4
+        printing.process_print_queue(settings, app.state.db)
+        assert queued_calls[-1][1:] == (path, 1)
+        assert owner.get(endpoint, params=result).json()["state"] == "unknown"
 
 
 def seed_original(app, settings, session_id, jpeg, width=60, height=40):

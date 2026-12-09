@@ -85,14 +85,17 @@ $cases = @(
     @{ name = 'bordered-ai'; config = $bordered; width = 1800; height = 1200; orientation = 'Landscape'; layout = 'Photo' },
     @{ name = 'bordered-strip'; config = $borderless; width = 1800; height = 600; orientation = 'Landscape'; layout = 'HorizontalStrip' },
     @{ name = 'borderless-nikon'; config = $borderless; width = 6000; height = 4000; orientation = 'Landscape'; layout = 'Photo' },
-    @{ name = 'borderless-wide'; config = $borderless; width = 1280; height = 720; orientation = 'Landscape'; layout = 'Photo' }
+    @{ name = 'borderless-wide'; config = $borderless; width = 1280; height = 720; orientation = 'Landscape'; layout = 'Photo' },
+    @{ name = 'five-copies'; config = $bordered; width = 1800; height = 1200; orientation = 'Landscape'; layout = 'Photo'; copies = 5 }
 )
 foreach ($case in $cases) {
     $source = Join-Path $run "$($case.name).jpg"
     $xps = Join-Path $run "$($case.name).xps"
     $bitmap = [Drawing.Bitmap]::new($case.width, $case.height)
     try { $bitmap.Save($source, [Drawing.Imaging.ImageFormat]::Jpeg) } finally { $bitmap.Dispose() }
-    $report = Invoke-Adapter Preview $case.config @{ ImagePath = $source; PreviewPath = $xps; Layout = $case.layout }
+    $copies = if ($case.copies) { $case.copies } else { 1 }
+    $report = Invoke-Adapter Preview $case.config @{ ImagePath = $source; PreviewPath = $xps; Layout = $case.layout; Copies = $copies }
+    Assert-Near $report.copies $copies 'GDI copy count'
     $expectBorderless = $case.layout -eq 'Photo' -and $case.config.mode -eq 'borderless'
     if ($report.orientation -ne $case.orientation -or $report.borderless -ne $expectBorderless -or
         $report.quality -ne $case.config.quality -or $report.resolution -ne $case.config.resolution) {

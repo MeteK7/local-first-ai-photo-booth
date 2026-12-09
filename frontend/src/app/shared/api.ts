@@ -217,6 +217,7 @@ export interface QRBatch {
 
 export interface PrintJob {
   id: string;
+  copies?: number;
   state: 'queued' | 'submitting' | 'submitted' | 'sent' | 'failed' | 'unknown';
   detail: string;
   messages?: UiMessage[];
@@ -358,9 +359,11 @@ export class Api {
     const params = { asset_id: assetId, kind };
     return firstValueFrom(this.http.get<PrintJob | null>(`${photos}/print-jobs`, { params }));
   }
-  print(assetId: string, kind: PhotoResultKind) {
+  print(assetId: string, kind: PhotoResultKind, copies = 1, previous?: PrintJob) {
     return firstValueFrom(this.http.post<PrintJob>(`${photos}/print-jobs`, {
       asset_id: assetId, kind,
+      ...(copies !== 1 ? { copies } : {}),
+      ...(previous ? { after_job_id: previous.id, confirmed_uncertain: previous.state === 'unknown' } : {}),
     }));
   }
   studio(photo: PhotoFile) {

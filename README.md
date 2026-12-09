@@ -174,7 +174,7 @@ With the booth stopped, install the updated locked Python dependencies and apply
 
 ## Print a result
 
-Choose **Print** below the original, Multi-Photo Studio composition, or selected Creative Studio treatment. The booth sends one copy of the selected version to the local Windows printer and shows the job status. A retry appears when the booth can confirm the job failed before it was submitted. If Windows reports an uncertain result, check the output tray or the Windows queue.
+Choose **Copies** and **Print** below the original, Multi-Photo Studio composition, or selected Creative Studio treatment. The booth defaults to one copy and shows the order status. After the job is sent, choose **Print Again** and confirm the new order. If the outcome is uncertain, check the output tray or Windows queue before confirming another order. A confirmed failure before submission can be retried with its original copy count.
 
 Set `PHOTOBOOTH_PRINTER_NAME` in the project’s `.env` to the installed Windows queue name and restart the booth. The Epson L3356 uses `EPSON L3350 Series` on the test workstation. Load **4R photo paper (102 × 152 mm, sold as 10 × 15 cm / 4 × 6 in.)**. In **Administration → Printer Settings**, select the media that is loaded, then choose the print mode and any quality or resolution options the driver offers for that media. **Bordered** fits the entire image centered on the physical sheet. **Borderless** uses the driver’s borderless mode and fills the sheet with a selectable crop alignment. Cut strips use bordered 2 × 6 in. or 6 × 2 in. targets. See [printing setup and verification](docs/testing/stage5-printing.md) for Epson’s separate expansion control and the physical print checks.
 
