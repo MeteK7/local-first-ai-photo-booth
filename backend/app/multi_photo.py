@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.i18n import translate
 
@@ -122,12 +122,39 @@ class NewYearPlan(BaseModel):
         return self
 
 
+class MixedPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    experience: Literal["mixed"] = "mixed"
+    version: Literal[1] = 1
+    template: Literal["comic-heroes"] = "comic-heroes"
+    count: Literal[4] = 4
+
+
+class BirthdayPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    experience: Literal["birthday"] = "birthday"
+    version: Literal[1] = 1
+    template: Literal["vibrant", "colorful-booth", "colorful-collage", "photo-strip", "neon", "cheerful"]
+    count: Literal[4] = 4
+    name: str = ""
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value):
+        import unicodedata
+        value = unicodedata.normalize("NFC", " ".join(value.split()))
+        if len(value) > 32 or any(unicodedata.category(c).startswith("C") for c in value):
+            raise ValueError("Use at most 32 visible characters.")
+        return value
+
+
 MINI_SCENE_BEATS = ("Setup", "Action", "Reaction", "Ending")
 SCULPTURE_POSITIONS = ("Left", "Center", "Right")
 CreativePlan = BetweenFramesPlan | MotionStudyPlan | MiniScenePlan | TimeSculpturePlan
-CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan
+CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan | BirthdayPlan | MixedPlan
 
 DEFAULT_PLAN = SignatureStripPlan()
+DEFAULT_COUNTDOWN_SECONDS = 10
 LEGACY_STRIP_FILENAME = "classic-filmstrip.jpg"
 
 
@@ -138,15 +165,16 @@ class CaptureDirections(BaseModel):
     introduction_key: str
     prompts: tuple[str, ...] = ()
     prompt_keys: tuple[str, ...] = ()
-    first_countdown: int = 3
-    next_countdown: int = 3
+    first_countdown: int = DEFAULT_COUNTDOWN_SECONDS
+    next_countdown: int = DEFAULT_COUNTDOWN_SECONDS
     transfer_note: str | None = None
     transfer_key: str | None = None
     manual_advance: bool = False
 
 
 def directions(experience: str, prompts: tuple[str, ...] = (), *, transfer: str | None = None,
-               first: int = 3, next_countdown: int = 3, manual: bool = False) -> CaptureDirections:
+               first: int = DEFAULT_COUNTDOWN_SECONDS, next_countdown: int = DEFAULT_COUNTDOWN_SECONDS,
+               manual: bool = False) -> CaptureDirections:
     title = f"studio.experience.{experience}.name"
     intro = "session.countdownHint" if experience == "signature-strip" else f"studio.experience.{experience}.intro"
     return CaptureDirections(

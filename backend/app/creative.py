@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, computed_field, field_validator
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint, case, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, mapped_column
@@ -61,7 +61,7 @@ class RenderState(StrEnum):
 class CreativeResult(Base):
     __tablename__ = "creative_results"
     __table_args__ = (
-        UniqueConstraint("original_id", "treatment", "version", name="creative_result_one_version"),
+        UniqueConstraint("original_id", "treatment", "version", "personalized_name", name="creative_result_one_version"),
         CheckConstraint("state IN ('queued', 'processing', 'completed', 'failed', 'canceled')",
                         name="creative_result_state"),
         CheckConstraint(
@@ -78,6 +78,7 @@ class CreativeResult(Base):
     version: Mapped[int]
     state: Mapped[str] = mapped_column(String(16))
     detail: Mapped[str]
+    personalized_name: Mapped[str] = mapped_column(String(32), server_default="")
     render_locale: Mapped[Locale] = mapped_column(String(2), server_default=DEFAULT_LOCALE)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     byte_size: Mapped[int | None]
@@ -86,6 +87,14 @@ class CreativeResult(Base):
 
 
 class RenderRequest(BaseModel):
+    name: str = ""
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value):
+        from app.birthday_single import normalize_name
+        return normalize_name(value)
+
     asset_id: UUID
     treatment: str
     locale: Locale = DEFAULT_LOCALE
@@ -109,7 +118,14 @@ class RenderView(BaseModel):
         return legacy_messages(self.detail, f"messages.creative.{self.state}")
 
 
+class BirthdayVariant(BaseModel):
+    personalized_name: str
+    result: RenderView
+
+
 class TreatmentView(BaseModel):
+    variants: list[BirthdayVariant] | None = None
+    personalized_name: str = ""
     id: str
     name: str
     description: str
@@ -159,14 +175,19 @@ def options(asset_id: UUID, request: Request, booth_customer: str | None = Cooki
         require_result(db, session.id, asset_id, "original")
         results = {
             item.treatment: result_view(item)
-            for item in db.scalars(select(CreativeResult).where(CreativeResult.original_id == asset_id))
+            for item in db.scalars(select(CreativeResult).where(CreativeResult.original_id == asset_id).order_by(CreativeResult.updated_at, CreativeResult.id))
             if item.treatment in CATALOG and item.version == CATALOG[item.treatment].version
         }
         if "classic-filter" not in results:
             legacy = classic_result(db, asset_id, request)
             if legacy:
                 results["classic-filter"] = legacy
-        return [TreatmentView(id=key, name=item.name, description=item.description,
+        variants = {}
+        for saved in db.scalars(select(CreativeResult).where(CreativeResult.original_id == asset_id)):
+            if saved.treatment in CATALOG and CATALOG[saved.treatment].category == "birthday-frame" and saved.version == CATALOG[saved.treatment].version:
+                variants.setdefault(saved.treatment, []).append(BirthdayVariant(personalized_name=saved.personalized_name, result=result_view(saved)))
+        names = {item.treatment: item.personalized_name for item in db.scalars(select(CreativeResult).where(CreativeResult.original_id == asset_id).order_by(CreativeResult.updated_at, CreativeResult.id))}
+        return [TreatmentView(variants=variants.get(key), personalized_name=names.get(key, ""), id=key, name=item.name, description=item.description,
                               category=item.category, result=results.get(key),
                               **({"preview": f"{router.prefix}/frames/{key}/preview?version={item.version}",
                                   "preview_width": frame_preview_size(key)[0],
@@ -195,7 +216,10 @@ def start_render(body: RenderRequest, request: Request, response: Response,
         result = db.scalar(select(CreativeResult).where(
             CreativeResult.original_id == body.asset_id, CreativeResult.treatment == body.treatment,
             CreativeResult.version == treatment.version,
+            CreativeResult.personalized_name == body.name,
         ))
+        if body.name and treatment.category != "birthday-frame":
+            raise HTTPException(422, "Names are only available for birthday frames.")
         if result is None and body.treatment == "classic-filter":
             legacy = classic_result(db, body.asset_id, request)
             if legacy:
@@ -204,6 +228,7 @@ def start_render(body: RenderRequest, request: Request, response: Response,
         stored_file(request, "originals", body.asset_id, db=db)
         if result is None:
             result = queued_result(body.asset_id, body.treatment, body.locale)
+            result.personalized_name = body.name
             db.add(result)
         elif result.state == RenderState.FAILED:
             result.state = RenderState.QUEUED
@@ -212,6 +237,8 @@ def start_render(body: RenderRequest, request: Request, response: Response,
             result.updated_at = datetime.now(UTC)
         else:
             response.status_code = 200
+            if treatment.category == "birthday-frame" and result.state == RenderState.COMPLETED:
+                result.updated_at = datetime.now(UTC)
         view = result_view(result)
     # Notify only after commit, so an idle worker can see the newly queued row.
     if view.state == RenderState.QUEUED:
@@ -227,7 +254,7 @@ def prepare(body: PrepareRequest, request: Request, booth_customer: str | None =
         require_result(db, session.id, body.asset_id, "original")
         stored_file(request, "originals", body.asset_id, db=db)
         for key, recipe in CATALOG.items():
-            if recipe.category != body.category:
+            if recipe.category == "birthday-frame" or recipe.category != body.category:
                 continue
             result = db.scalar(select(CreativeResult).where(
                 CreativeResult.original_id == body.asset_id, CreativeResult.treatment == key,
@@ -315,7 +342,7 @@ def run_render(settings, sessions, queue: RenderQueue | None = None) -> bool:
             path = stored_asset_path(settings.data_root, "originals", result.original_id, db=db)
         if path.stat().st_size > IMAGE_LIMIT:
             raise ValueError("Original exceeds the processing limit")
-        jpeg = render(result.treatment, result.version, path.read_bytes(), result.original_id, result.render_locale)
+        jpeg = render(result.treatment, result.version, path.read_bytes(), result.original_id, result.render_locale, **({"name": result.personalized_name} if result.treatment.startswith("birthday-") else {}))
         dimensions = jpeg_dimensions(jpeg)
         save_jpeg(settings.data_root, "processed", result.id, jpeg)
         state, detail = RenderState.COMPLETED, "Your treatment is ready."

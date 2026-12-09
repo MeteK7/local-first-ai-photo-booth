@@ -1,0 +1,40 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideTranslateService } from '@ngx-translate/core';
+import { describe, it, expect, vi } from 'vitest';
+import { SessionPage } from './session';
+
+describe('Birthday review recovery',()=>{
+ it('restores the name, requires review, clears stale previews and finalizes only on confirmation',async()=>{
+  const create=vi.fn(()=> 'blob:review'), revoke=vi.fn();
+  vi.stubGlobal('URL',class extends URL { static createObjectURL=create; static revokeObjectURL=revoke; });
+  TestBed.configureTestingModule({providers:[provideTranslateService(),provideRouter([]),provideHttpClient(),provideHttpClientTesting()]});
+  const fixture=TestBed.createComponent(SessionPage),http=TestBed.inject(HttpTestingController),page=fixture.componentInstance;
+  const plan={experience:'birthday',version:1,template:'neon',count:4,name:'İpek'};
+  fixture.detectChanges();
+  http.expectOne('/api/sessions/current').flush({id:'session',state:'active',experience:'filmstrip',multi_photo_plan:plan});
+  await Promise.resolve();
+  http.expectOne('/api/sessions/current/photos/filmstrip').flush({captured:4,required:4,result:null});
+  await Promise.resolve();
+  http.expectOne('/api/sessions/current/photos/birthday/preview').flush(new Blob(['jpeg']));
+  await fixture.whenStable(); fixture.detectChanges();
+  expect(page.photo()).toBeNull(); expect(page.birthdayDraft()).toBe('blob:review');
+  expect(page.active()?.multi_photo_plan).toEqual(plan);
+  http.expectNone(r=>r.url.endsWith('/filmstrip') && r.method==='POST');
+  const edit=page.saveBirthdayName('Şule');
+  http.expectOne('/api/sessions/current/photos/birthday').flush({...plan,name:'Şule'});
+  await Promise.resolve();
+  http.expectOne('/api/sessions/current/photos/birthday/preview').flush(null,{status:503,statusText:'Unavailable'});
+  await edit; expect(page.birthdayDraft()).toBeNull(); expect(revoke).toHaveBeenCalledWith('blob:review');
+  await page.finalizeBirthday(); http.expectNone(r=>r.url.endsWith('/filmstrip') && r.method==='POST');
+  const retry=page.retryFilmstrip();
+  http.expectOne('/api/sessions/current/photos/birthday/preview').flush(new Blob(['new jpeg']));
+  await retry;
+  const finalize=page.finalizeBirthday();
+  http.expectOne(r=>r.url.endsWith('/filmstrip') && r.method==='POST').flush({id:'final',width:1800,height:1200,byte_size:100});
+  await finalize; expect(page.photo()?.id).toBe('final');
+  http.verify(); fixture.destroy(); vi.unstubAllGlobals();
+ });
+});

@@ -17,7 +17,7 @@ from app.db import Base
 from app.filmstrip import dimensions, render_filmstrip
 from app.i18n import DEFAULT_LOCALE, Locale, LocalizedError, UiMessage, legacy_messages
 from app.media import asset_path, jpeg_dimensions, save_jpeg, save_original
-from app.multi_photo import MAX_FRAMES, NewYearPlan, SignatureStripPlan, TimeSculpturePlan, print_layout
+from app.multi_photo import MixedPlan, BirthdayPlan, MAX_FRAMES, NewYearPlan, SignatureStripPlan, TimeSculpturePlan, print_layout
 from app.new_year_multi import print_size as new_year_print_size, render_new_year
 from app.sessions import BoothSession, Experience, active_session
 from app.time_sculpture import render_time_sculpture
@@ -184,12 +184,24 @@ def compose_filmstrip(request: Request, body: ComposeRequest | None = None,
                 jpeg, fallback = sculpture.jpeg, sculpture.fallback_reason
             elif isinstance(plan, SignatureStripPlan):
                 jpeg = render_filmstrip(paths, plan)
+            elif isinstance(plan, MixedPlan):
+                from app.mixed_multi import render_mixed
+                jpeg = render_mixed(paths)
+            elif isinstance(plan, BirthdayPlan):
+                from app.birthday import render
+                jpeg = render(paths, plan)
             elif isinstance(plan, NewYearPlan):
                 jpeg = render_new_year(paths, plan)
             else:
                 jpeg = render_creative_sequence(paths, plan, locale)
             layout = print_layout(plan)
             width, height = new_year_print_size(plan.template) if isinstance(plan, NewYearPlan) else dimensions(layout)
+            if isinstance(plan, BirthdayPlan):
+                from app.birthday import size
+                width, height = size(plan.template)
+            if isinstance(plan, MixedPlan):
+                from app.mixed_multi import PRINT_SIZE
+                width, height = PRINT_SIZE
             result = existing or Filmstrip(
                 id=uuid4(), session_id=session.id, width=width, height=height,
                 created_at=datetime.now(UTC), layout=layout if session.multi_photo_plan is not None else None,
@@ -335,3 +347,37 @@ def preview(photo_id: UUID, request: Request, booth_customer: str | None = Cooki
 def download(photo_id: UUID, request: Request, booth_customer: str | None = Cookie(default=None)):
     return FileResponse(owned_photo(request, booth_customer, photo_id), media_type="image/jpeg",
                         filename="photo-booth.jpg")
+
+
+class BirthdayName(BaseModel):
+    name: str
+
+
+@router.patch("/birthday", response_model=BirthdayPlan)
+def birthday_name(body: BirthdayName, request: Request, booth_customer: str | None = Cookie(default=None)):
+    with request.app.state.db.begin() as db:
+        session = filmstrip_session(db, booth_customer, lock=True)
+        plan = session.capture_plan()
+        if not isinstance(plan, BirthdayPlan) or saved_filmstrip(db, session.id):
+            raise HTTPException(409, "Birthday personalization is finalized or unavailable")
+        try:
+            updated = BirthdayPlan(**{**plan.model_dump(), "name":body.name})
+        except ValueError:
+            raise HTTPException(422, "Use at most 32 visible characters") from None
+        session.multi_photo_plan = updated.model_dump(mode="json")
+        return updated
+
+
+@router.post("/birthday/preview")
+def birthday_review(request: Request, booth_customer: str | None = Cookie(default=None)):
+    from app.birthday import render
+    with request.app.state.db() as db:
+        session = filmstrip_session(db, booth_customer)
+        plan = session.capture_plan()
+        if not isinstance(plan, BirthdayPlan):
+            raise HTTPException(404, "No birthday session")
+        originals = strip_originals(db, session.id, 4)
+        if len(originals) != 4:
+            raise HTTPException(409, "Four photographs required")
+        paths = [stored_asset_path(request.app.state.settings.data_root,"originals",p.id,db=db) for p in originals]
+        return Response(render(paths,plan,True),media_type="image/jpeg",headers={"Cache-Control":"no-store"})

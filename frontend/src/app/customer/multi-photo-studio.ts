@@ -1,4 +1,6 @@
-import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { BirthdayDialog } from './birthday-dialog';
+import { BirthdayChoice, MixedChoice } from '../shared/api';
+import { Component, computed, inject, input, OnInit, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, CapturePlan, CompositionGeometry, message, MotionLayoutChoice, MultiPhotoCatalog, NewYearChoice, portraitFirst } from '../shared/api';
 import { I18n, UiMessage } from '../shared/i18n';
@@ -33,7 +35,7 @@ class CompositionPreview {
 
 @Component({
   selector: 'app-multi-photo-studio',
-  imports: [RouterLink, CompositionPreview, NewYearFramesButton],
+  imports: [RouterLink, CompositionPreview, NewYearFramesButton, BirthdayDialog],
   styleUrl: './multi-photo-studio.css',
   template: `
     <section class="panel multi-photo" [class.multi-photo-ready]="!!catalog() && !!plan()" aria-labelledby="multi-photo-title">
@@ -44,7 +46,30 @@ class CompositionPreview {
           <header class="multi-photo-header">
             <h1 id="multi-photo-title">{{ i18n.text('common.multi') }}</h1>
           </header>
+          <app-birthday-dialog (saved)="saveBirthday($event)" />
           <div class="multi-photo-collections">
+            @if (options.mixed?.length) {
+              <div class="multi-photo-collection multi-mixed-collection">
+                <h2>{{ i18n.text('studio.mixedCollection') }}</h2>
+                <button type="button" class="secondary studio-frame-toggle" [attr.aria-expanded]="mixedOpen()" aria-controls="multi-mixed-options" [disabled]="starting()" (click)="toggleMixed()">
+                  {{ i18n.text('studio.mixedCollection') }} <span class="studio-frame-chevron" aria-hidden="true"></span>
+                </button>
+              </div>
+            }
+          @if (options.birthday?.length) {
+            <div class="multi-photo-collection multi-birthday-collection">
+              <h2>{{ i18n.text('birthday.collection') }}</h2>
+              <button type="button" class="secondary studio-frame-toggle" [attr.aria-expanded]="birthdayOpen()"
+                aria-controls="multi-birthday-options" [disabled]="starting()" (click)="toggleBirthday()">
+                {{ i18n.text('birthday.collection') }} <span class="studio-frame-chevron" aria-hidden="true"></span>
+              </button>
+            </div>
+          }
+            <div class="multi-photo-collection" role="group" aria-labelledby="classic-collection">
+              <h2 id="classic-collection">{{ i18n.text('studio.classicCollection') }}</h2>
+              <button class="secondary" type="button" [aria-pressed]="selected.experience === 'signature-strip'"
+                      [disabled]="starting()" (click)="chooseExperience(options.default_plan)">{{ i18n.text('studio.experience.signature-strip.name') }}</button>
+            </div>
             @if (options.new_year?.length) {
               <div class="multi-photo-collection multi-new-year-collection" role="group" aria-labelledby="new-year-collection">
                 <h2 id="new-year-collection">{{ i18n.text('studio.newYearCollection') }}</h2>
@@ -53,11 +78,6 @@ class CompositionPreview {
                         aria-controls="multi-new-year-options" [disabled]="starting()" (click)="toggleNewYear()"></button>
               </div>
             }
-            <div class="multi-photo-collection" role="group" aria-labelledby="classic-collection">
-              <h2 id="classic-collection">{{ i18n.text('studio.classicCollection') }}</h2>
-              <button class="secondary" type="button" [aria-pressed]="selected.experience === 'signature-strip'"
-                      [disabled]="starting()" (click)="chooseExperience(options.default_plan)">{{ i18n.text('studio.experience.signature-strip.name') }}</button>
-            </div>
             <div class="multi-photo-collection multi-photo-creative-modes" role="group" aria-labelledby="creative-collection">
               <h2 id="creative-collection">{{ i18n.text('studio.creativeCollection') }}</h2>
               @for (option of options.creative ?? []; track option.default_plan.experience) {
@@ -67,6 +87,27 @@ class CompositionPreview {
             </div>
           </div>
           <div class="multi-photo-catalog" role="region" [attr.aria-label]="i18n.text('common.multi')" tabindex="0">
+          @if (mixedOpen()) {
+            <div id="multi-mixed-options" class="multi-new-year-options" role="group" [attr.aria-label]="i18n.text('studio.mixedCollection')">
+              @for (item of options.mixed ?? []; track item.id) {
+                <button type="button" class="secondary multi-new-year-template" [disabled]="starting()" [attr.aria-pressed]="mixed()?.id === item.id" (click)="chooseMixed(item)">
+                  <span class="multi-photo-thumbnail"><img [src]="item.preview" [attr.width]="item.preview_width" [attr.height]="item.preview_height" alt="" decoding="async"></span>
+                  <span>{{ i18n.text('studio.mixed.' + item.id + '.name') }}</span>
+                  <small>{{ i18n.text('studio.newYearPhotoCount', { count: item.default_plan.count }) }}</small>
+                </button>
+              }
+            </div>
+          }
+          @if (birthdayOpen()) {
+            <div id="multi-birthday-options" class="multi-new-year-options" role="group" [attr.aria-label]="i18n.text('birthday.collection')">
+              @for (item of options.birthday ?? []; track item.id) {
+                <button type="button" class="secondary multi-new-year-template" [disabled]="starting()" [attr.aria-pressed]="birthday()?.id === item.id" (click)="chooseBirthday(item)">
+                  <span class="multi-photo-thumbnail"><img [src]="item.preview" alt="" decoding="async"></span>
+                  <span>{{ i18n.text('birthday.' + item.id) }}</span>
+                </button>
+              }
+            </div>
+          }
           @if (newYearOpen()) {
             <div id="multi-new-year-options" class="multi-new-year-options" role="group"
                  [attr.aria-label]="i18n.text('studio.newYearFrames')">
@@ -82,7 +123,7 @@ class CompositionPreview {
               }
             </div>
           }
-          @let counts = newYear() ? [selected.count] : motionLayout()?.counts ?? creative()?.counts ?? options.counts;
+          @let counts = mixed() || birthday() || newYear() ? [selected.count] : motionLayout()?.counts ?? creative()?.counts ?? options.counts;
           <div [class.motion-study-controls]="selected.experience === 'motion-study' && options.motion_layouts?.length">
             @if (selected.experience === 'motion-study' && options.motion_layouts?.length) {
               <div class="multi-photo-field">
@@ -144,13 +185,20 @@ class CompositionPreview {
           <div class="multi-photo-caption">
             <h2>{{ previewTitle() }}</h2>
             <p class="multi-photo-description">{{ description() }}</p>
-            @if (newYear(); as template) {
+            @if (mixed(); as template) {
+              <p class="multi-photo-format">{{ i18n.size(template.size) }} · {{ i18n.text('studio.newYearPhotoCount', { count: selected.count }) }}</p>
+            } @else if (newYear(); as template) {
               <p class="multi-photo-format">{{ i18n.size(template.size) }} · {{ i18n.text('studio.newYearPhotoCount', { count: selected.count }) }}</p>
             } @else if (previewGeometry(); as geometry) {
               <p class="multi-photo-format">{{ selected.experience === 'time-sculpture' ? i18n.text('studio.sculptureFrames', { size: i18n.size(geometry.size) }) : i18n.size(geometry.size) }}</p>
             }
           </div>
+          @if (birthday()) { <button type="button" class="secondary" (click)="editBirthday()">{{ i18n.text('birthday.edit') }}</button> }
           <div class="multi-photo-stage multi-photo-example">
+            @if (mixed(); as item) {
+              <img class="multi-new-year-preview" [src]="item.preview" [attr.width]="item.preview_width" [attr.height]="item.preview_height" [alt]="i18n.text('studio.sampleAlt', { layout: i18n.text('studio.mixed.' + item.id + '.name'), count: selected.count })">
+            }
+            @if (birthday(); as item) { <img class="multi-new-year-preview" [src]="item.preview + '?name=' + encode(birthdayName())" alt=""> }
             @if (newYear(); as template) {
               <img class="multi-new-year-preview" [src]="template.preview" [attr.width]="template.preview_width ?? 480"
                    [attr.height]="template.preview_height ?? 720"
@@ -193,6 +241,19 @@ export class MultiPhotoStudio implements OnInit {
   private readonly router = inject(Router);
   readonly catalog = signal<MultiPhotoCatalog | null>(null);
   readonly plan = signal<CapturePlan | null>(null);
+  readonly encode = encodeURIComponent;
+  readonly birthdayDialog = viewChild.required(BirthdayDialog);
+  readonly birthday = computed(() => { const p=this.plan(); return p?.experience === 'birthday' ? this.catalog()?.birthday?.find(t=>t.id===p.template) : undefined; });
+  birthdayName() { const p=this.plan(); return p?.experience === 'birthday' ? p.name : ''; }
+  chooseBirthday(item:BirthdayChoice) { this.mixedOpen.set(false); this.plan.set({...item.default_plan,name:this.birthdayName()}); this.newYearOpen.set(false); this.editBirthday(); }
+  editBirthday() { this.birthdayDialog().open(this.birthdayName(),this.birthday()?.preview); }
+  saveBirthday(name:string) { const p=this.plan(); if(p?.experience==='birthday') this.plan.set({...p,name}); }
+  readonly mixedOpen = signal(false);
+  readonly mixed = computed(() => { const plan=this.plan(); return plan?.experience === 'mixed' ? this.catalog()?.mixed?.find(item=>item.id === plan.template) : undefined; });
+  toggleMixed(): void { this.mixedOpen.update(open=>!open); this.birthdayOpen.set(false); this.newYearOpen.set(false); }
+  chooseMixed(item: MixedChoice): void { this.plan.set(item.default_plan); this.birthdayOpen.set(false); this.newYearOpen.set(false); }
+  readonly birthdayOpen = signal(false);
+  toggleBirthday() { this.mixedOpen.set(false); this.birthdayOpen.update(open=>!open); this.newYearOpen.set(false); }
   readonly newYearOpen = signal(false);
   protected readonly newYearOptions = computed(() => [...(this.catalog()?.new_year ?? [])].sort(portraitFirst));
   readonly newYear = computed(() => {
@@ -212,6 +273,8 @@ export class MultiPhotoStudio implements OnInit {
   readonly error = signal<UiMessage[] | null>(null);
 
   protected readonly previewTitle = computed(() => {
+    if(this.mixed()) return this.i18n.text('studio.mixed.' + this.mixed()!.id + '.name');
+    if (this.birthday()) return this.i18n.text('birthday.' + this.birthday()!.id);
     const template = this.newYear();
     if (template) return this.newYearName(template);
     const motion = this.motionLayout();
@@ -225,6 +288,8 @@ export class MultiPhotoStudio implements OnInit {
   });
 
   protected readonly description = computed(() => {
+    if(this.mixed()) return this.i18n.text('studio.mixed.' + this.mixed()!.id + '.description');
+    if(this.birthday()) return this.i18n.text('birthday.description');
     const template = this.newYear();
     if (template) return this.i18n.text('studio.newYear.' + template.id + '.description');
     const motion = this.motionLayout();
@@ -251,11 +316,15 @@ export class MultiPhotoStudio implements OnInit {
   ngOnInit(): void { void this.load(); }
 
   chooseExperience(plan: CapturePlan): void {
+    this.mixedOpen.set(false);
+    this.birthdayOpen.set(false);
     this.newYearOpen.set(false);
     if (this.plan()?.experience !== plan.experience) this.plan.set(plan);
   }
 
   toggleNewYear(): void {
+    this.mixedOpen.set(false);
+    this.birthdayOpen.set(false);
     const open = !this.newYearOpen();
     const first = this.newYearOptions()[0];
     if (open && this.plan()?.experience !== 'new-year' && first) this.chooseNewYear(first);

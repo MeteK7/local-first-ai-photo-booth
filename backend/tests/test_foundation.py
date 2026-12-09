@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import text
@@ -24,7 +25,7 @@ from app.downloads import DownloadLink, create_delivery_app
 from app.main import create_app
 from app.media import asset_path, save_jpeg, save_original
 from app.photos import Filmstrip, OriginalPhoto
-from app import printing
+from app import printer_settings, printing
 from app.ai_photos import AIJob
 from app.creative import CreativeResult, claim_result, run_render
 from app.creative_renderers import CATALOG, render
@@ -105,6 +106,43 @@ def test_admin_requires_login_and_logout_revokes_cookie(settings):
         assert client.put("/api/admin/camera/settings", json={"mode": "nikon"}, headers=HEADERS).status_code == 401
     with TestClient(create_app(settings), base_url=BASE) as restarted:
         assert restarted.app.state.camera.mode == "logitech"
+
+
+def test_printer_settings_validate_and_survive_app_restart(settings, monkeypatch):
+    cfg = settings.model_copy(update={"printer_name": "Test booth printer"})
+    path = "/api/admin/printer/settings"
+    actions = []
+
+    def fake_driver(current, action, selection):
+        assert current.printer_name == cfg.printer_name
+        actions.append((action, selection))
+        if selection.quality not in (None, "driver-option"):
+            raise HTTPException(422, "Driver rejected this quality.")
+        return {
+            "state": "ready", "driver": "Test driver", "paper": "101.6 x 152.4 mm", "borderless": True,
+            "quality": [{"id": "driver-option", "label": "Driver option"}],
+            "media": [], "resolution": [], "native_profile": False,
+        }
+
+    monkeypatch.setattr(printer_settings, "driver_report", fake_driver)
+    first = create_app(cfg)
+    username, password = f"printer-{uuid4()}", token_urlsafe(24)
+    with first.state.db.begin() as db:
+        db.add(AdminUser(username=username, password_hash=hash_password(password)))
+    with TestClient(first, base_url=BASE) as client:
+        assert client.get(path).status_code == 401
+        assert client.post("/api/admin/login", json={"username": username, "password": password}, headers=HEADERS).status_code == 200
+        assert client.get(path).json()["selection"]["mode"] == "bordered"
+        request = {"mode": "borderless", "quality": "driver-option", "crop_y": "end"}
+        saved = client.put(path, json=request, headers=HEADERS)
+        assert saved.status_code == 200
+        rejected = client.put(path, json={**request, "quality": "unknown"}, headers=HEADERS)
+        assert rejected.status_code == 422
+        assert actions[-1][0] == "Validate"
+        assert actions[-2][0] == "Validate"
+    with TestClient(create_app(cfg), base_url=BASE) as restarted:
+        assert restarted.post("/api/admin/login", json={"username": username, "password": password}, headers=HEADERS).status_code == 200
+        assert restarted.get(path).json()["selection"] == saved.json()
 
 
 def test_photo_files_are_scoped_to_the_active_session(settings):
@@ -273,10 +311,12 @@ def test_print_job_retries_safe_failure_and_deduplicates(settings, monkeypatch):
         printing.SpoolResult(printing.PrintState.FAILED, "The printer is offline."),
         printing.SpoolResult(printing.PrintState.SUBMITTED, "Queued in Windows."),
         printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer."),
+        printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer."),
+        printing.SpoolResult(printing.PrintState.UNKNOWN, "Check the output tray."),
     ])
 
-    def spool(job, image, layout="Photo"):
-        queued_calls.append((job.id, image))
+    def spool(job, image, layout="Photo", settings=None):
+        queued_calls.append((job.id, image, job.copies))
         return next(outcomes)
 
     monkeypatch.setattr(printing, "windows_job", spool)
@@ -294,11 +334,13 @@ def test_print_job_retries_safe_failure_and_deduplicates(settings, monkeypatch):
         settings.printer_name = "Isolated test queue"
         assert other.get(endpoint, params=result).status_code == 404
         assert other.post(endpoint, json=result, headers=HEADERS).status_code == 404
-        started = owner.post(endpoint, json=result, headers=HEADERS)
-        assert started.status_code == 202 and started.json()["state"] == "queued"
+        assert owner.post(endpoint, json={**result, "copies": 11}, headers=HEADERS).status_code == 422
+        started = owner.post(endpoint, json={**result, "copies": 5}, headers=HEADERS)
+        assert started.status_code == 202 and started.json()["state"] == "queued" and started.json()["copies"] == 5
         job_id = started.json()["id"]
         duplicate = owner.post(endpoint, json=result, headers=HEADERS)
         assert duplicate.status_code == 200 and duplicate.json()["id"] == job_id
+        assert owner.post(endpoint, json={**result, "after_job_id": job_id}, headers=HEADERS).status_code == 409
         printing.process_print_queue(settings, app.state.db)
         failed = owner.get(endpoint, params=result).json()
         assert failed["state"] == "failed" and "offline" in failed["detail"]
@@ -310,15 +352,34 @@ def test_print_job_retries_safe_failure_and_deduplicates(settings, monkeypatch):
         printing.process_print_queue(settings, app.state.db)
         assert owner.post(endpoint, json=result, headers=HEADERS).json()["state"] == "sent"
         path = asset_path(settings.data_root, "originals", asset)
-        assert queued_calls == [(UUID(job_id), path), (UUID(job_id), path), (UUID(job_id), None)]
+        assert queued_calls == [(UUID(job_id), path, 5), (UUID(job_id), path, 5), (UUID(job_id), None, 5)]
+
+        repeat = {**result, "after_job_id": job_id, "copies": 2}
+        assert other.post(endpoint, json=repeat, headers=HEADERS).status_code == 404
+        second = owner.post(endpoint, json=repeat, headers=HEADERS)
+        assert second.status_code == 202 and second.json()["copies"] == 2
+        next_id = second.json()["id"]
+        assert next_id != job_id
+        duplicate = owner.post(endpoint, json=repeat, headers=HEADERS)
+        assert duplicate.status_code == 200 and duplicate.json()["id"] == next_id
+        printing.process_print_queue(settings, app.state.db)
+        assert queued_calls[-1] == (UUID(next_id), path, 2)
+        assert owner.get(endpoint, params=result).json()["id"] == next_id
+        assert owner.post(endpoint, json=repeat, headers=HEADERS).json()["id"] == next_id
 
         with app.state.db.begin() as db:
-            job = db.get(printing.PrintJob, UUID(job_id))
+            job = db.get(printing.PrintJob, UUID(next_id))
             job.state = printing.PrintState.SUBMITTING
             job.updated_at = datetime.now(UTC) - timedelta(minutes=2)
         printing.process_print_queue(settings, app.state.db)
         assert owner.post(endpoint, json=result, headers=HEADERS).json()["state"] == "unknown"
-        assert len(queued_calls) == 3
+        unknown_repeat = {**result, "after_job_id": next_id}
+        assert owner.post(endpoint, json=unknown_repeat, headers=HEADERS).status_code == 409
+        assert owner.post(endpoint, json={**unknown_repeat, "confirmed_uncertain": True}, headers=HEADERS).status_code == 202
+        assert len(queued_calls) == 4
+        printing.process_print_queue(settings, app.state.db)
+        assert queued_calls[-1][1:] == (path, 1)
+        assert owner.get(endpoint, params=result).json()["state"] == "unknown"
 
 
 def seed_original(app, settings, session_id, jpeg, width=60, height=40):
@@ -383,7 +444,7 @@ def test_multi_photo_resumes_and_delivers_the_same_result(settings, monkeypatch,
     lan_app = create_delivery_app(settings.model_copy(update={"download_bind": interface}), app.state.db)
     submitted = []
 
-    def print_image(job, image, profile):
+    def print_image(job, image, profile, settings=None):
         submitted.append((job.filmstrip_id, image.read_bytes(), profile))
         return printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer.")
 
@@ -600,7 +661,7 @@ def test_creative_results_are_local_and_deliver_the_selected_jpeg(settings, monk
     lan = create_delivery_app(settings.model_copy(update={"download_bind": interface}), app.state.db)
     spool_calls = []
 
-    def spool(job, image, layout="Photo"):
+    def spool(job, image, layout="Photo", settings=None):
         spool_calls.append((str(job.creative_id), image.read_bytes()))
         return printing.SpoolResult(printing.PrintState.SENT, "Sent to the printer.")
 
@@ -762,3 +823,76 @@ def test_studio_reuses_saved_classic_and_preserves_legacy_links_and_prints(setti
         assert phone.get(f"/d/{extra}").raise_for_status().content == saved
         owner.post("/api/sessions/current/finish", json={"state": "canceled"}, headers=HEADERS).raise_for_status()
         assert phone.get(f"/d/{extra}").status_code == 404
+
+
+def test_birthday_single_names_are_immutable_variants_and_restored(settings):
+    from app.creative import CreativeResult
+    settings = settings.model_copy(update={"kiosk_enabled": False})
+    app=create_app(settings)
+    with TestClient(app,base_url=BASE) as client:
+        session=client.post("/api/sessions",headers=HEADERS).json()
+        asset=seed_original(app,settings,session["id"],sample_jpeg())
+        def create(name):
+            response=client.post(STUDIO,headers=HEADERS,json={"asset_id":str(asset),"treatment":"birthday-burgundy","name":name})
+            assert response.status_code in (200,202)
+            return response.json()["id"]
+        assert client.get("/api/health/ready").json()["status"] == "ready"
+        first=create("İpek")
+        second=create("Şule")
+        assert first != second
+        catalog=client.get(STUDIO,params={"asset_id":str(asset)}).json()
+        birthday=next(item for item in catalog if item["id"] == "birthday-burgundy")
+        assert {variant["personalized_name"] for variant in birthday["variants"]} == {"İpek", "Şule"}
+        assert create("İpek") == first
+        with app.state.db() as db:
+            assert db.get(CreativeResult,UUID(first)).personalized_name == "İpek"
+            assert db.get(CreativeResult,UUID(second)).personalized_name == "Şule"
+        assert client.post(STUDIO,headers=HEADERS,json={"asset_id":str(asset),"treatment":"birthday-burgundy","name":"x"*33}).status_code == 422
+
+
+def test_mixed_comic_capture_composition_and_download(settings):
+    settings=settings.model_copy(update={"kiosk_enabled":False})
+    app=create_app(settings)
+    with TestClient(app,base_url=BASE) as client:
+        plan={"experience":"mixed","version":1,"template":"comic-heroes","count":4}
+        session=client.post("/api/sessions",headers=HEADERS,json={"experience":"filmstrip","multi_photo_plan":plan}).raise_for_status().json()
+        assert client.get("/api/sessions/current").json()["multi_photo_plan"]==plan
+        filmstrip=PHOTOS+"/filmstrip"
+        assert client.get(filmstrip).json()["required"]==4
+        assert client.post(filmstrip,headers=HEADERS).status_code==409
+        ids=[seed_original(app,settings,session["id"],sample_jpeg()) for _ in range(4)]
+        result=client.post(filmstrip,headers=HEADERS).raise_for_status().json()
+        assert (result["width"],result["height"])==(1200,1800)
+        assert client.post(filmstrip,headers=HEADERS).json()["id"]==result["id"]
+        url=filmstrip+"/"+result["id"]
+        preview=client.get(url+"/preview").raise_for_status()
+        download=client.get(url+"/download").raise_for_status()
+        assert preview.content==download.content
+        assert 'mixed.jpg' in download.headers["content-disposition"]
+        assert all(asset_path(settings.data_root,"originals",asset).is_file() for asset in ids)
+
+
+def test_single_photo_mixed_paint_layouts_render_and_download(settings):
+    settings=settings.model_copy(update={"kiosk_enabled":False})
+    app=create_app(settings)
+    with TestClient(app,base_url=BASE) as client:
+        session=client.post("/api/sessions",headers=HEADERS).raise_for_status().json()
+        asset=seed_original(app,settings,session["id"],sample_jpeg())
+        catalog=client.get(STUDIO,params={"asset_id":str(asset)}).raise_for_status().json()
+        mixed=[item for item in catalog if item["category"]=="mixed-frame"]
+        assert {item["id"] for item in mixed}=={"mixed-paint-portrait","mixed-paint-landscape"}
+        for item in mixed:
+            result=client.post(STUDIO,headers=HEADERS,json={"asset_id":str(asset),"treatment":item["id"]}).raise_for_status().json()
+            deadline=monotonic()+15
+            while monotonic()<deadline:
+                current=client.get(STUDIO,params={"asset_id":str(asset)}).raise_for_status().json()
+                selected=next(t["result"] for t in current if t["id"]==item["id"])
+                if selected and selected["state"] in ("completed","failed"): break
+                sleep(.1)
+            assert selected["state"]=="completed"
+            assert selected["id"]==result["id"]
+            preview=client.get(STUDIO+"/"+result["id"]+"/preview").raise_for_status()
+            download=client.get(STUDIO+"/"+result["id"]+"/download").raise_for_status()
+            assert preview.content==download.content
+            with Image.open(BytesIO(download.content)) as image:
+                assert image.size == ((1024,1536) if item["id"].endswith("portrait") else (1536,1024))

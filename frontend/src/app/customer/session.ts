@@ -1,3 +1,4 @@
+import { BirthdayDialog } from './birthday-dialog';
 import { Component, computed, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, CameraStatus, Composition, message, Photo, Session } from '../shared/api';
@@ -10,7 +11,7 @@ import { DeveloperState } from '../shared/developer-state';
 
 @Component({
   selector: 'app-session',
-  imports: [RouterLink, AIPhotography, PhotoPrintAction, PhoneDownloadAction, DeveloperPhotoSource],
+  imports: [RouterLink, AIPhotography, PhotoPrintAction, PhoneDownloadAction, DeveloperPhotoSource, BirthdayDialog],
   styles: [`
     .camera-capture-controls { display: contents; }
     .developer-capture { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .6fr); gap: 32px; align-items: start; }
@@ -27,6 +28,10 @@ import { DeveloperState } from '../shared/developer-state';
       </header>
       @if (loading()) { <p role="status">{{ i18n.text('session.checking') }}</p> }
       @else if (active()) {
+        @if (isBirthday()) { <app-birthday-dialog (saved)="saveBirthdayName($event)" /> }
+        @if (isBirthday() && !photo()) {
+          <button type="button" class="secondary" [disabled]="busy()" (click)="editBirthdayName()">{{ i18n.text('birthday.edit') }}</button>
+        }
         @if (photo(); as result) {
           @if (isFilmstrip()) {
             <section class="session-result" aria-labelledby="session-result-title">
@@ -61,7 +66,9 @@ import { DeveloperState } from '../shared/developer-state';
             }
             @if (filmstripComplete()) {
               <div class="camera-state" role="status">{{ busy() ? i18n.text('session.rendering') : i18n.count('session.allReady', shotsRequired()) }}</div>
-              <button type="button" class="primary" [disabled]="busy()" (click)="retryFilmstrip()">{{ i18n.text('session.compose') }}</button>
+              @if (birthdayDraft()) { <div class="photo-stage"><img [src]="birthdayDraft()" [alt]="i18n.text('birthday.review')"></div>
+              <button type="button" class="primary" [disabled]="busy()" (click)="finalizeBirthday()">{{ i18n.text('birthday.finalize') }}</button> }
+              <button type="button" class="primary" [disabled]="busy()" (click)="retryFilmstrip()">{{ i18n.text(isBirthday() ? 'birthday.refresh' : 'session.compose') }}</button>
             } @else {
               @if (frameUrl(); as frame) {
                 <div class="photo-stage">
@@ -108,7 +115,7 @@ import { DeveloperState } from '../shared/developer-state';
           <div class="session-end-actions" role="group" [attr.aria-label]="i18n.text('session.endActions')">
             <button type="button" class="secondary session-cancel" [disabled]="busy() || sharing() || printing()"
                     (click)="finish('canceled')">{{ i18n.text('session.cancel') }}</button>
-            <button type="button" class="secondary session-finish" [disabled]="busy() || sharing() || printing()"
+            <button type="button" class="secondary session-finish" [disabled]="busy() || sharing() || printing() || (isBirthday() && !photo())"
                     (click)="finish('completed')">{{ i18n.text('session.finish') }}</button>
           </div>
         </footer>
@@ -290,7 +297,8 @@ export class SessionPage implements OnInit, OnDestroy {
 
   private async captureOne(): Promise<Photo | undefined> {
     const directions = this.directions();
-    const duration = (this.shotsTaken() ? directions?.next_countdown : directions?.first_countdown) ?? 3;
+    const duration = (this.shotsTaken() ? directions?.next_countdown : directions?.first_countdown)
+      ?? (this.isFilmstrip() ? 10 : 3);
     for (let seconds = duration; seconds > 0; seconds--) {
       this.countdown.set(seconds);
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -327,7 +335,21 @@ export class SessionPage implements OnInit, OnDestroy {
     }
   }
 
+  readonly isBirthday = computed(() => this.active()?.multi_photo_plan?.experience === 'birthday');
+  readonly birthdayDraft = signal<string | null>(null);
+  readonly birthdayDialog = viewChild.required(BirthdayDialog);
+  editBirthdayName() { const p=this.active()?.multi_photo_plan; if(p?.experience==='birthday') this.birthdayDialog().open(p.name); }
+  async saveBirthdayName(name:string) {
+    if(this.busy()) return;
+    this.busy.set(true); this.error.set(null);
+    try { const plan=await this.api.birthdayName(name); this.active.update(s=>s ? {...s,multi_photo_plan:plan}:s); if(this.filmstripComplete()) await this.loadBirthdayDraft(); }
+    catch(error) { this.error.set(message(error,'messages.composeRetry')); }
+    finally { this.busy.set(false); }
+  }
+  private async loadBirthdayDraft() { const old=this.birthdayDraft(); this.birthdayDraft.set(null); if(old) URL.revokeObjectURL(old); const blob=await this.api.birthdayPreview(); if(!this.stopped) this.birthdayDraft.set(URL.createObjectURL(blob)); }
+  async finalizeBirthday() { if(this.busy() || !this.birthdayDraft() || !this.isBirthday()) return; this.busy.set(true); try { this.photo.set(await this.api.composeFilmstrip()); } catch(error) {this.error.set(message(error,'messages.composeRetry'));} finally {this.busy.set(false);} }
   private async renderFilmstrip(): Promise<void> {
+    if(this.isBirthday()) { if(!this.stopped) await this.loadBirthdayDraft(); return; }
     if (!this.stopped) this.photo.set(await this.api.composeFilmstrip());
   }
 
@@ -361,6 +383,7 @@ export class SessionPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    const draft=this.birthdayDraft(); if(draft) URL.revokeObjectURL(draft);
     this.stopped = true;
     this.developer.source.set(undefined);
     clearTimeout(this.timer);

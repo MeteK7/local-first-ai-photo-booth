@@ -1,3 +1,4 @@
+import { BirthdayDialog } from './birthday-dialog';
 import { Component, computed, inject, input, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { Api, CreativeTreatment, message, PhotoFile, PhotoResultKind, portraitFirst } from '../shared/api';
 import { PhoneDownloadAction } from './phone-download';
@@ -16,6 +17,8 @@ interface DisplayPhoto {
 }
 
 const frameCollections = [
+  { category: 'mixed-frame', label: 'studio.mixedCollection', optionsId: 'studio-mixed-options' },
+  { category: 'birthday-frame', label: 'birthday.collection', optionsId: 'studio-birthday-options' },
   { category: 'frame', label: 'studio.hazarFrames', optionsId: 'studio-hazar-options' },
   { category: 'new-year-frame', label: 'studio.newYearFrames', optionsId: 'studio-new-year-options' },
 ] as const;
@@ -24,11 +27,12 @@ type FrameCategory = (typeof frameCollections)[number]['category'];
 
 @Component({
   selector: 'app-creative-studio',
-  imports: [PhoneDownloadAction, PhotoPrintAction, NewYearFramesButton],
+  imports: [PhoneDownloadAction, PhotoPrintAction, NewYearFramesButton, BirthdayDialog],
   providers: [CreativePreviewCache],
   styleUrl: './creative-studio.css',
   template: `
     <section class="session-result studio" aria-labelledby="studio-heading">
+      <app-birthday-dialog (saved)="applyBirthdayName($event)" />
       <div class="studio-editor">
       <div class="studio-selection">
       <ng-content />
@@ -94,6 +98,9 @@ type FrameCategory = (typeof frameCollections)[number]['category'];
           <h3>{{ treatmentName(effect) }}</h3>
           <p>{{ i18n.text('studio.treatment.' + effect.id + '.description', undefined, effect.description) }}</p>
         </div>
+      }
+      @if (treatment()?.category === 'birthday-frame') {
+        <button type="button" class="secondary" [disabled]="deliveryPending() || sessionBusy()" (click)="editBirthdayName()">{{ i18n.text('birthday.edit') }}</button>
       }
       @if (display(); as photo) {
         <div class="photo-stage">
@@ -182,11 +189,11 @@ export class CreativeStudio implements OnInit, OnDestroy {
     if (this.sessionBusy() || this.deliveryPending()) return;
     const open = this.openCollection() !== category;
     this.openCollection.set(open ? category : null);
-    if (open && this.treatment()?.category !== category) {
+    if (open && category !== 'birthday-frame' && this.treatment()?.category !== category) {
       const first = this.collections().find(collection => collection.category === category)?.items[0];
       if (first) void this.choose(first);
     }
-    if (open) void this.prepare(category);
+    if (open && category !== 'birthday-frame') void this.prepare(category);
   }
 
   selectOriginal(): void {
@@ -195,8 +202,18 @@ export class CreativeStudio implements OnInit, OnDestroy {
     this.openCollection.set(null);
   }
 
-  async choose(item: CreativeTreatment): Promise<void> {
+  private readonly birthdayDialog = viewChild.required(BirthdayDialog);
+  private birthdayChoice?: CreativeTreatment;
+  editBirthdayName() { const item=this.treatment(); if(item?.category === 'birthday-frame') this.promptBirthday(item); }
+  private promptBirthday(item:CreativeTreatment) { this.birthdayChoice=item; this.birthdayDialog().open(item.personalized_name ?? ''); }
+  applyBirthdayName(name:string) { if(this.birthdayChoice) void this.choose(this.birthdayChoice,name); }
+  async choose(item: CreativeTreatment, name?:string): Promise<void> {
     if (this.sessionBusy() || this.deliveryPending()) return;
+    if(item.category === 'birthday-frame' && name === undefined) { this.promptBirthday(item); return; }
+    if(item.category === 'birthday-frame' && name !== (item.personalized_name ?? '')) {
+      item={...item,result:null,personalized_name:name};
+      this.treatments.update(items=>items.map(t=>t.id===item.id ? item:t));
+    }
     this.selected.set(item.id);
     if (!item.category || item.category === 'treatment') this.openCollection.set(null);
     if (item.result?.state === 'completed') this.previews.warm(item.result, true);
@@ -204,10 +221,10 @@ export class CreativeStudio implements OnInit, OnDestroy {
     this.requestErrors.update(errors => ({ ...errors, [item.id]: undefined }));
     this.requesting.update(pending => new Set([...pending, item.id]));
     try {
-      const result = await this.api.applyTreatment(this.photo(), item.id);
+      const result = await this.api.applyTreatment(this.photo(), item.id, name);
       ++this.revision;
       this.treatments.update(items => items.map(treatment =>
-        treatment.id === item.id ? { ...treatment, result } : treatment));
+        treatment.id === item.id ? { ...treatment, result, personalized_name: name ?? treatment.personalized_name } : treatment));
       this.warmPreviews();
     } catch (error) {
       this.requestErrors.update(errors => ({
@@ -224,7 +241,12 @@ export class CreativeStudio implements OnInit, OnDestroy {
     this.refreshing = true;
     const revision = this.revision;
     try {
-      const treatments = await this.api.studio(this.photo());
+      const treatments = (await this.api.studio(this.photo())).map(item => {
+        const current = this.treatments().find(t => t.id === item.id);
+        const variant = current?.personalized_name !== undefined
+          ? item.variants?.find(v => v.personalized_name === current.personalized_name) : undefined;
+        return variant ? { ...item, ...variant } : item;
+      });
       // A catalog response from before a successful POST must not replace the new result.
       if (!this.destroyed && revision === this.revision) this.treatments.set(treatments);
       this.warmPreviews();

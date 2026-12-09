@@ -1,9 +1,8 @@
-"""One-copy local print jobs and the Windows spooler adapter."""
+"""Local print orders and the Windows spooler adapter."""
 
 import asyncio
 import json
 import logging
-import os
 import subprocess
 import sys
 from contextlib import asynccontextmanager
@@ -14,25 +13,27 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, computed_field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, computed_field
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.config import ROOT, Settings
+from app.config import Settings
 from app.db import Base
-from app.i18n import UiMessage, legacy_messages
+from app.i18n import LocalizedError, UiMessage, legacy_messages
 from app.media import save_jpeg
 from app.multi_photo import StripLayout
 from app.photos import Filmstrip, require_session, stored_asset_path, stored_file
+from app.printer_settings import printer_command, read_selection, selection_arguments
 from app.results import RESULT_AREAS, PhotoResultKind, require_owned_result
 
 router = APIRouter(prefix="/api/sessions/current/photos/print-jobs", tags=["printing"])
 log = logging.getLogger("uvicorn.error")
-SUBMISSION_TIMEOUT = 25
+SUBMISSION_TIMEOUT = 60
 RECOVERY_DELAY = timedelta(seconds=2 * SUBMISSION_TIMEOUT)
-QUEUED_DETAIL = "Waiting to send one copy to the printer."
+QUEUED_DETAIL = "Waiting to send the print order."
 UNCERTAIN_DETAIL = "Check the output tray or ask the booth operator to check the print queue."
+MAX_PRINT_COPIES = 10
 
 
 class PrintState(StrEnum):
@@ -51,14 +52,17 @@ class PrintJob(Base):
                         name="print_job_one_asset"),
         CheckConstraint("state IN ('queued', 'submitting', 'submitted', 'sent', 'failed', 'unknown')",
                         name="print_job_state"),
+        CheckConstraint(f"copies BETWEEN 1 AND {MAX_PRINT_COPIES}", name="print_job_copy_count"),
         Index("ix_print_jobs_state_updated_at", "state", "updated_at"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    original_id: Mapped[UUID | None] = mapped_column(ForeignKey("original_photos.id"), unique=True)
-    filmstrip_id: Mapped[UUID | None] = mapped_column(ForeignKey("filmstrips.id"), unique=True)
-    effect_id: Mapped[UUID | None] = mapped_column(ForeignKey("ai_jobs.id"), unique=True)
-    creative_id: Mapped[UUID | None] = mapped_column(ForeignKey("creative_results.id"), unique=True)
+    original_id: Mapped[UUID | None] = mapped_column(ForeignKey("original_photos.id"), index=True)
+    filmstrip_id: Mapped[UUID | None] = mapped_column(ForeignKey("filmstrips.id"), index=True)
+    effect_id: Mapped[UUID | None] = mapped_column(ForeignKey("ai_jobs.id"), index=True)
+    creative_id: Mapped[UUID | None] = mapped_column(ForeignKey("creative_results.id"), index=True)
+    after_job_id: Mapped[UUID | None] = mapped_column(ForeignKey("print_jobs.id"), unique=True)
+    copies: Mapped[int] = mapped_column(server_default="1")
     printer: Mapped[str]
     state: Mapped[str] = mapped_column(String(16))
     detail: Mapped[str]
@@ -71,12 +75,16 @@ class PrintJob(Base):
 class PrintRequest(BaseModel):
     asset_id: UUID
     kind: PhotoResultKind
+    copies: int = Field(default=1, strict=True, ge=1, le=MAX_PRINT_COPIES)
+    after_job_id: UUID | None = None
+    confirmed_uncertain: StrictBool = False
 
 
 class PrintView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    copies: int
     state: PrintState
     detail: str
 
@@ -101,7 +109,7 @@ def result_job(db, asset_id: UUID, kind: PhotoResultKind) -> PrintJob | None:
         "original": PrintJob.original_id, "filmstrip": PrintJob.filmstrip_id,
         "effect": PrintJob.effect_id, "creative": PrintJob.creative_id,
     }[kind]
-    return db.scalar(select(PrintJob).where(column == asset_id))
+    return db.scalar(select(PrintJob).where(column == asset_id).order_by(PrintJob.created_at.desc(), PrintJob.id.desc()).limit(1))
 
 
 @router.get("", response_model=PrintView | None)
@@ -121,7 +129,17 @@ def request_print(body: PrintRequest, request: Request, response: Response,
         session = require_session(db, booth_customer, lock=True)
         asset = require_owned_result(db, session.id, body.asset_id, body.kind)
         job = result_job(db, asset, body.kind)
-        if job is not None and job.state != PrintState.FAILED:
+        if body.after_job_id is not None:
+            if job is None:
+                raise LocalizedError(409, "messages.printOrderChanged")
+            if job.id != body.after_job_id:
+                # A repeated or stale confirmation cannot create a second order.
+                response.status_code = 200
+                return job
+            if job.state != PrintState.SENT and not (job.state == PrintState.UNKNOWN and body.confirmed_uncertain):
+                raise LocalizedError(409, "messages.printOrderChanged")
+            job = None
+        elif job is not None and job.state != PrintState.FAILED:
             response.status_code = 200
             return job
         from app.developer import FILE_PRINTER
@@ -132,7 +150,8 @@ def request_print(body: PrintRequest, request: Request, response: Response,
         now = datetime.now(UTC)
         if job is None:
             job = PrintJob(
-                id=uuid4(), created_at=now, original_id=asset if body.kind == "original" else None,
+                id=uuid4(), created_at=now, copies=body.copies, after_job_id=body.after_job_id,
+                original_id=asset if body.kind == "original" else None,
                 filmstrip_id=asset if body.kind == "filmstrip" else None,
                 effect_id=asset if body.kind == "effect" else None,
                 creative_id=asset if body.kind == "creative" else None,
@@ -145,21 +164,24 @@ def request_print(body: PrintRequest, request: Request, response: Response,
         return job
 
 
-def windows_job(job: PrintJob, image: Path | None, layout: str = "Photo") -> SpoolResult:
-    executable = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    command = [
-        str(executable), "-NoProfile", "-NonInteractive", "-File", str(ROOT / "scripts/print-jpeg.ps1"),
-        "-Action", "Submit" if image is not None else "Status",
-        "-Printer", job.printer, "-Document", f"Photo Booth {job.id}",
-    ]
+def windows_job(job: PrintJob, image: Path | None, layout: str = "Photo", settings: Settings | None = None) -> SpoolResult:
+    command = printer_command("Submit" if image is not None else "Status", job.printer)
+    command.extend(["-Document", f"Photo Booth {job.id}"])
     if image is not None:
-        command.extend(["-Layout", layout, "-ImagePath", str(image)])
+        command.extend(["-Layout", layout, "-ImagePath", str(image), "-Copies", str(job.copies)])
+        if settings is not None:
+            try:
+                command.extend(selection_arguments(settings, read_selection(settings)))
+            except (OSError, ValueError, KeyError, TypeError):
+                return SpoolResult(PrintState.FAILED, "Windows could not prepare the selected print settings. Check Printer Settings.")
     try:
-        result = subprocess.run(command, capture_output=True, timeout=SUBMISSION_TIMEOUT if image else 8,
+        result = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=SUBMISSION_TIMEOUT if image else 8,
                                 creationflags=subprocess.CREATE_NO_WINDOW, check=True)
         report = json.loads(result.stdout)
         state = PrintState(report["state"])
         detail = report["detail"]
+        if image is not None and state in {PrintState.UNKNOWN, PrintState.FAILED} and result.stderr.strip():
+            log.warning("Print job %s Windows adapter reported %s (%s).", job.id, state, result.stderr.strip()[:200])
         if not isinstance(detail, str) or state not in {
             PrintState.SUBMITTED, PrintState.SENT, PrintState.FAILED, PrintState.UNKNOWN,
         }:
@@ -246,7 +268,7 @@ def process_print_queue(settings: Settings, sessions, runtime=None) -> None:
         except (OSError, ValueError):
             result = SpoolResult(PrintState.FAILED, "The saved image is unavailable for printing.")
         else:
-            result = windows_job(job, image, layout)
+            result = windows_job(job, image, layout, settings)
     with sessions.begin() as db:
         current = db.get(PrintJob, job.id, with_for_update=True)
         if current is not None and current.state == job.state and current.updated_at == job.updated_at:

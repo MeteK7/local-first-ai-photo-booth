@@ -1,113 +1,121 @@
 param(
     [string]$Printer = 'EPSON L3350 Series',
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../.tools/print-4r-check'),
-    [string]$PrintScript = (Join-Path $PSScriptRoot '../print-jpeg.ps1')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../.tools/print-4r-check')
 )
 
-# Run the production adapter against the installed driver with a preview
-# controller. No job reaches the Windows spooler and no paper is consumed.
+# Uses the installed printer and production XPS renderer. No job is spooled.
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Drawing
-$null = New-Item -ItemType Directory -Force -Path $OutputDirectory
-$script:testPrinter = $Printer
+Add-Type -AssemblyName System.Drawing,WindowsBase,PresentationCore
+. (Join-Path $PSScriptRoot '../print-driver.ps1')
+$adapter = Join-Path $PSScriptRoot '../print-jpeg.ps1'
+$run = Join-Path $OutputDirectory ([guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force -Path $run
 
-function Get-CimInstance {
-    param([string]$ClassName)
-    if ($ClassName -eq 'Win32_Printer') {
-        return [pscustomobject]@{ Name = $script:testPrinter; WorkOffline = $false; PrinterStatus = 3 }
+function Assert-Near($actual, $expected, [string]$label) {
+    if ($null -eq $actual -or [Math]::Abs([double]$actual - $expected) -gt 0.02) {
+        throw "$label expected $expected, got $actual"
     }
-    if ($ClassName -ne 'Win32_PrintJob') { throw "Unexpected CIM query: $ClassName" }
 }
 
-function New-Object {
-    param([string]$TypeName)
-    if ($TypeName -eq 'System.Drawing.Printing.StandardPrintController') {
-        $script:previewController = [System.Drawing.Printing.PreviewPrintController]::new()
-        return $script:previewController
-    }
-    if ($TypeName -ne 'System.Drawing.Printing.PrintDocument') {
-        throw "Unexpected object construction: $TypeName"
-    }
-    $document = [System.Drawing.Printing.PrintDocument]::new()
-    $document.add_PrintPage({
-        param($sender, $event)
-        $script:observedPage = [pscustomobject]@{
-            Width = $event.PageBounds.Width
-            Height = $event.PageBounds.Height
-            Paper = $event.PageSettings.PaperSize.PaperName
-            RawKind = $event.PageSettings.PaperSize.RawKind
-            Clip = $event.Graphics.VisibleClipBounds.ToString()
+function Invoke-Adapter([string]$action, $selection, [hashtable]$extra = @{}) {
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($selection | ConvertTo-Json -Compress)))
+    $reply = & $adapter -Action $action -Printer $Printer -ConfigBase64 $encoded @extra | ConvertFrom-Json
+    if ($reply.state -ne 'ready') { throw "$action failed: $($reply.detail)" }
+    return $reply
+}
+
+function Assert-Xps($path, $report) {
+    $package = [IO.Packaging.Package]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read)
+    try {
+        $parts = @($package.GetParts())
+        $pageFile = $parts | Where-Object { $_.Uri.OriginalString -like '*.fpage' }
+        if (@($pageFile).Count -ne 1) { throw 'Expected one fixed page.' }
+        $page = Read-PrintXml ($pageFile.GetStream())
+        Assert-Near $page.DocumentElement.Width $report.width 'XPS page width'
+        Assert-Near $page.DocumentElement.Height $report.height 'XPS page height'
+        $resource = $parts | Where-Object ContentType -Like 'image/*' | Select-Object -First 1
+        if (-not $resource) { throw 'No bitmap resource in XPS.' }
+        $imageStream = $resource.GetStream()
+        $buffer = [IO.MemoryStream]::new()
+        try {
+            $imageStream.CopyTo($buffer)
+            $buffer.Position = 0
+            $bitmap = [Windows.Media.Imaging.BitmapFrame]::Create(
+                $buffer, [Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat,
+                [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+            Assert-Near $bitmap.PixelWidth $report.pixel_width 'Embedded bitmap width'
+            Assert-Near $bitmap.PixelHeight $report.pixel_height 'Embedded bitmap height'
+        } finally { $imageStream.Dispose(); $buffer.Dispose() }
+        $ticketModes = foreach ($entry in ($parts | Where-Object ContentType -Like '*printticket+xml')) {
+            $xml = Read-PrintXml ($entry.GetStream())
+            Get-PrintOptions $xml 'PageBorderless' | ForEach-Object { (Get-PrintId $_).Split('}')[-1] }
         }
-    })
-    return $document
+        $mode = if ($report.borderless) { 'Borderless' } else { 'None' }
+        if ($mode -notin $ticketModes) { throw "XPS did not contain the $mode ticket." }
+    } finally { $package.Close() }
 }
 
+$mock = @{ width = 384; height = 576; area = [Windows.Rect]::new(8, 10, 358, 528) }
+$rect = Get-PhotoRectangle $mock @{ mode = 'bordered' } 'Photo' 1200 1800
+Assert-Near $rect.Y ($mock.height - $rect.Bottom) 'Asymmetric-driver top and bottom margins'
+Assert-Near $rect.X ($mock.width - $rect.Right) 'Asymmetric-driver left and right margins'
+if (-not $mock.area.Contains($rect)) { throw 'Image crosses a hardware margin.' }
+
+$bordered = @{ mode = 'bordered'; crop_x = 'center'; crop_y = 'center' }
+$media = (Invoke-Adapter Capabilities $bordered).media | Where-Object id -Like '*}PhotographicHighGloss' | Select-Object -First 1
+if (-not $media) { throw 'Expected the Epson Premium Glossy media option.' }
+$bordered.media = $media.id
+$options = Invoke-Adapter Capabilities $bordered
+if (-not $options.borderless) { throw 'Driver does not advertise borderless on Premium Glossy.' }
+$bordered.quality = ($options.quality | Where-Object id -Like '*}Standard' | Select-Object -First 1).id
+$borderless = $bordered.Clone()
+$borderless.mode = 'borderless'
+$borderless.quality = ($options.quality | Where-Object id -Like '*}HighQuality' | Select-Object -First 1).id
+$borderless.crop_x = 'end'
+
+foreach ($selection in $bordered, $borderless) {
+    $detail = if ($selection.mode -eq 'borderless') { '*}HighQuality' } else { '*}Quality' }
+    $selection.resolution = ((Invoke-Adapter Capabilities $selection).resolution |
+        Where-Object id -Like $detail | Select-Object -First 1).id
+    if (-not $selection.quality -or -not $selection.resolution) { throw 'Driver quality or resolution was missing.' }
+    $null = Invoke-Adapter Validate $selection
+}
 $cases = @(
-    @{ Name = 'landscape'; Layout = 'Photo'; Width = 1800; Height = 1200; PageWidth = 600; PageHeight = 400 },
-    @{ Name = 'portrait'; Layout = 'Photo'; Width = 1200; Height = 1800; PageWidth = 400; PageHeight = 600 },
-    @{ Name = 'square'; Layout = 'Photo'; Width = 1200; Height = 1200; PageWidth = 400; PageHeight = 600 },
-    @{ Name = 'vertical-strip'; Layout = 'Filmstrip'; Width = 600; Height = 1800; PageWidth = 400; PageHeight = 600 },
-    @{ Name = 'horizontal-strip'; Layout = 'HorizontalStrip'; Width = 1800; Height = 600; PageWidth = 600; PageHeight = 400 },
-    @{ Name = 'wide-camera'; Layout = 'Photo'; Width = 1280; Height = 720; PageWidth = 600; PageHeight = 400 }
+    @{ name = 'bordered-nikon'; config = $bordered; width = 4000; height = 6000; orientation = 'Portrait'; layout = 'Photo' },
+    @{ name = 'bordered-ai'; config = $bordered; width = 1800; height = 1200; orientation = 'Landscape'; layout = 'Photo' },
+    @{ name = 'bordered-strip'; config = $borderless; width = 1800; height = 600; orientation = 'Landscape'; layout = 'HorizontalStrip' },
+    @{ name = 'borderless-nikon'; config = $borderless; width = 6000; height = 4000; orientation = 'Landscape'; layout = 'Photo' },
+    @{ name = 'borderless-wide'; config = $borderless; width = 1280; height = 720; orientation = 'Landscape'; layout = 'Photo' },
+    @{ name = 'five-copies'; config = $bordered; width = 1800; height = 1200; orientation = 'Landscape'; layout = 'Photo'; copies = 5 }
 )
-
 foreach ($case in $cases) {
-    $source = Join-Path $OutputDirectory ($case.Name + '-source.png')
-    $bitmap = [System.Drawing.Bitmap]::new($case.Width, $case.Height)
-    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    try {
-        $graphics.Clear([System.Drawing.Color]::White)
-        # All four corners must survive fitting, including for camera and strip ratios.
-        $corner = [Math]::Min($case.Width, $case.Height) / 5
-        $graphics.FillRectangle([System.Drawing.Brushes]::Red, 0, 0, $corner, $corner)
-        $graphics.FillRectangle([System.Drawing.Brushes]::Lime, $case.Width - $corner, 0, $corner, $corner)
-        $graphics.FillRectangle([System.Drawing.Brushes]::Blue, 0, $case.Height - $corner, $corner, $corner)
-        $graphics.FillRectangle([System.Drawing.Brushes]::Magenta, $case.Width - $corner, $case.Height - $corner, $corner, $corner)
-        $bitmap.Save($source, [System.Drawing.Imaging.ImageFormat]::Png)
-    } finally {
-        $graphics.Dispose()
-        $bitmap.Dispose()
+    $source = Join-Path $run "$($case.name).jpg"
+    $xps = Join-Path $run "$($case.name).xps"
+    $bitmap = [Drawing.Bitmap]::new($case.width, $case.height)
+    try { $bitmap.Save($source, [Drawing.Imaging.ImageFormat]::Jpeg) } finally { $bitmap.Dispose() }
+    $copies = if ($case.copies) { $case.copies } else { 1 }
+    $report = Invoke-Adapter Preview $case.config @{ ImagePath = $source; PreviewPath = $xps; Layout = $case.layout; Copies = $copies }
+    Assert-Near $report.copies $copies 'GDI copy count'
+    $expectBorderless = $case.layout -eq 'Photo' -and $case.config.mode -eq 'borderless'
+    if ($report.orientation -ne $case.orientation -or $report.borderless -ne $expectBorderless -or
+        $report.quality -ne $case.config.quality -or $report.resolution -ne $case.config.resolution) {
+        throw "The driver changed a setting for $($case.name)."
     }
-    $script:observedPage = $null
-    $report = (. $PrintScript -Action Submit -Printer $Printer -Document ('4R preview ' + $case.Name) -Layout $case.Layout -ImagePath $source) | ConvertFrom-Json
-    if ($report.state -ne 'sent') { throw "Preview failed for $($case.Name): $($report.detail)" }
-    if ([Math]::Abs($script:observedPage.Width - $case.PageWidth) -gt 2 -or
-        [Math]::Abs($script:observedPage.Height - $case.PageHeight) -gt 2) {
-        throw "Wrong page size for $($case.Name): $($script:observedPage | ConvertTo-Json -Compress)"
-    }
-    $pages = $script:previewController.GetPreviewPageInfo()
-    if ($pages.Count -ne 1) { throw "Expected exactly one preview page for $($case.Name)" }
-    $preview = [System.Drawing.Bitmap]::new($pages[0].Image, $case.PageWidth, $case.PageHeight)
-    try {
-        $preview.Save((Join-Path $OutputDirectory ($case.Name + '-preview.png')), [System.Drawing.Imaging.ImageFormat]::Png)
-        $colors = @{ Red = 0; Green = 0; Blue = 0; Magenta = 0 }
-        for ($y = 0; $y -lt $preview.Height; $y += 3) {
-            for ($x = 0; $x -lt $preview.Width; $x += 3) {
-                $pixel = $preview.GetPixel($x, $y)
-                if ($pixel.R -gt 180 -and $pixel.G -lt 80 -and $pixel.B -lt 80) { $colors.Red++ }
-                if ($pixel.G -gt 180 -and $pixel.R -lt 80 -and $pixel.B -lt 80) { $colors.Green++ }
-                if ($pixel.B -gt 180 -and $pixel.R -lt 80 -and $pixel.G -lt 80) { $colors.Blue++ }
-                if ($pixel.R -gt 180 -and $pixel.B -gt 180 -and $pixel.G -lt 80) { $colors.Magenta++ }
-            }
+    Assert-Near $report.pixel_width $case.width 'Image pixel width'
+    Assert-Near $report.pixel_height $case.height 'Image pixel height'
+    Assert-Near ($report.image_width / $report.image_height) ($case.width / $case.height) 'Aspect ratio'
+    Assert-Near ([Math]::Min($report.width, $report.height)) 384 '4R short side'
+    Assert-Near ([Math]::Max($report.width, $report.height)) 576 '4R long side'
+    if ($report.borderless) {
+        Assert-Near ($report.x + $report.image_width) $report.width 'Borderless right edge'
+        if ($report.x -gt 0.02 -or $report.y -gt 0.02 -or $report.y + $report.image_height -lt $report.height - 0.02) {
+            throw 'The image does not cover the whole sheet.'
         }
-        foreach ($color in $colors.Keys) {
-            if ($colors[$color] -lt 20) { throw "Missing $color corner in $($case.Name) preview" }
-        }
-        [pscustomobject]@{ Case = $case.Name; Page = $script:observedPage; Corners = $colors } | ConvertTo-Json -Compress
-    } finally {
-        $preview.Dispose()
-        $pages[0].Image.Dispose()
+    } else {
+        Assert-Near $report.x ($report.width - $report.x - $report.image_width) 'Left and right margins'
+        Assert-Near $report.y ($report.height - $report.y - $report.image_height) 'Top and bottom margins'
     }
+    Assert-Xps $xps $report
+    "$($case.name): $($report | ConvertTo-Json -Compress)"
 }
-
-# A driver without a 4R form must fail before calling Print(), rather than
-# silently printing on Letter/A4 again. The PDF driver has no 4R form here.
-if ([System.Drawing.Printing.PrinterSettings]::InstalledPrinters -contains 'Microsoft Print to PDF') {
-    $script:testPrinter = 'Microsoft Print to PDF'
-    $script:observedPage = $null
-    $report = (. $PrintScript -Action Submit -Printer $script:testPrinter -Document '4R unsupported paper' -ImagePath $source) | ConvertFrom-Json
-    if ($report.state -ne 'failed' -or $report.detail -notlike '*does not offer 10 x 15 cm*' -or $script:observedPage) {
-        throw 'A driver without 4R support must fail before printing.'
-    }
-    'PASS: unsupported paper rejected before printing.'
-}
+"Driver and XPS checks passed. Previews: $run"

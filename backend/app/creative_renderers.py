@@ -279,7 +279,7 @@ def composed(renderer: Callable[[Image.Image, Random, Locale], Image.Image]) -> 
     return from_jpeg
 
 
-TreatmentCategory = Literal["treatment", "frame", "new-year-frame"]
+TreatmentCategory = Literal["treatment", "frame", "new-year-frame", "birthday-frame", "mixed-frame"]
 
 
 @dataclass(frozen=True)
@@ -346,10 +346,36 @@ for artwork in (
     )
 
 
-def render(treatment: str, version: int, jpeg: bytes, original_id: UUID, locale: Locale = DEFAULT_LOCALE) -> bytes:
+from app.birthday_single import DESIGNS as BIRTHDAY_DESIGNS, birthday_frame
+for artwork, size in BIRTHDAY_DESIGNS.items():
+    key = f"studio.treatment.{artwork}"
+    CATALOG[artwork] = Treatment(
+        name=translate(f"{key}.name"),
+        description=translate(f"{key}.description"),
+        renderer=composed(partial(birthday_frame, artwork=artwork)),
+        category="birthday-frame",
+        frame_size=size,
+    )
+
+
+from app.mixed_single import PAINT_LAYOUTS, paint_frame
+for artwork, (size, _) in PAINT_LAYOUTS.items():
+    key = f"studio.treatment.{artwork}"
+    CATALOG[artwork] = Treatment(
+        name=translate(f"{key}.name"),
+        description=translate(f"{key}.description"),
+        renderer=composed(partial(paint_frame, artwork=artwork)),
+        category="mixed-frame",
+        frame_size=size,
+    )
+
+
+def render(treatment: str, version: int, jpeg: bytes, original_id: UUID, locale: Locale = DEFAULT_LOCALE, name: str = "") -> bytes:
     recipe = CATALOG[treatment]
     if recipe.version != version:
         raise ValueError("This treatment version is unavailable")
+    if recipe.category == "birthday-frame":
+        return composed(partial(birthday_frame, artwork=treatment, name=name))(jpeg, original_id, locale)
     return recipe.renderer(jpeg, original_id, locale)
 
 
