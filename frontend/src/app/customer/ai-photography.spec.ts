@@ -383,7 +383,9 @@ describe('AI photography additional path', () => {
     http.expectOne(request => request.url.endsWith('/print-jobs')).flush(null);
     await fixture.whenStable(); fixture.detectChanges();
     expect(component.showLookbook()).toBe(false);
-    expect(fixture.nativeElement.querySelector('.ai-panel .ai-themes, .ai-panel select')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.ai-panel .ai-themes')).toBeNull();
+    // The existing print-copy selector is valid; obsolete theme selectors are not.
+    expect(Array.from(fixture.nativeElement.querySelectorAll('.ai-panel select') as NodeListOf<HTMLSelectElement>).filter(select => !select.closest('app-photo-print'))).toHaveLength(0);
     expect(fixture.nativeElement.querySelector('#ai-themes-title')).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('Explore theme gallery');
     const regenerate = Array.from(fixture.nativeElement.querySelectorAll('.ai-panel button') as NodeListOf<HTMLButtonElement>).find(button => button.textContent?.includes('Create another AI photo'))!;
