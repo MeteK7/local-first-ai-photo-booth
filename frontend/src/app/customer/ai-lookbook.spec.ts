@@ -23,6 +23,19 @@ async function setup() {
 }
 
 describe('Lookbook presentation', () => {
+  it('offers One in a Million with a full-frame fictional sample and Turkish name without submitting generation', async () => {
+    const { fixture, component } = await setup();
+    const create=vi.fn();component.create.subscribe(create);
+    fixture.componentRef.setInput('catalog',{...catalog,themes:[...catalog.themes,{id:'one-in-a-million',names:{en:'One in a Million',tr:'Milyonda Bir'},thumbnail:'/crowd.svg'}]});
+    fixture.componentRef.setInput('themeId','one-in-a-million');fixture.detectChanges();
+    const element=fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.crowd-example')?.getAttribute('src')).toBe('/assets/ai-examples/one-in-a-million.png');
+    expect(element.textContent).toContain('thousands of individual people');
+    TestBed.inject(I18n).select('tr');fixture.detectChanges();
+    expect(element.querySelector('[aria-label="Milyonda Bir"]')).not.toBeNull();
+    expect(create).not.toHaveBeenCalled();fixture.destroy();
+  });
+
   mockModalDialogs();
 
   it('shows the year slider only for Time Machine and emits exact years without generating', async () => {

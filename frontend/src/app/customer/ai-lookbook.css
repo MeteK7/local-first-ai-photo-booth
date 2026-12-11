@@ -153,3 +153,6 @@
   .lookbook-original h2 { font-size: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { .lookbook .theme-card { transition: none; } .theme-card:hover:enabled { transform: none; } }
+
+.theme-photo img.crowd-example { object-fit: contain; background: #e9dfcd; }
+.crowd-theme-description { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.5; }

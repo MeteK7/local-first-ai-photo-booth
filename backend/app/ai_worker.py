@@ -116,7 +116,7 @@ async def process(settings, sessions, job):
                 await asyncio.sleep(min(2 ** attempt, max(0, remaining / 10)))
             else:
                 finish_attempt(sessions, usage_id, "completed", result)
-                jpeg = await asyncio.to_thread(print_image, result.image, job.aspect_ratio)
+                jpeg = await asyncio.to_thread(print_image, result.image, job.aspect_ratio, **({"preserve_detail": True} if job.template_id == "one-in-a-million" else {}))
                 break
     except asyncio.CancelledError:
         code = "interrupted"

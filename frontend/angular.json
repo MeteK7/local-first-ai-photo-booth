@@ -18,6 +18,7 @@
             "tsConfig": "tsconfig.app.json",
             "assets": [
               { "glob": "*.webp", "input": "src/assets/ai-examples", "output": "assets/ai-examples" },
+              { "glob": "one-in-a-million.png", "input": "src/assets/ai-examples", "output": "assets/ai-examples" },
               { "glob": "*.svg", "input": "src/assets/welcome", "output": "assets/welcome" },
               { "glob": "lucide-license.txt", "input": "src/icons", "output": "licenses" }
             ],
