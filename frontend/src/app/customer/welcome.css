@@ -1,5 +1,6 @@
 :host { display: block; }
 .welcome {
+  position: relative;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   align-items: start;
   gap: 24px clamp(32px, 3.5vw, 56px);
@@ -33,6 +34,7 @@
 }
 .welcome-card-start > span { flex-shrink: 0; font-size: 21px; font-weight: 400; }
 .welcome-error { grid-column: 1 / -1; margin: 0; }
+.welcome-gallery { grid-column: 2; grid-row: 2; }
 @media (max-height: 850px) and (min-width: 901px) and (min-aspect-ratio: 1 / 1) {
   .welcome { gap: 20px 40px; }
   .welcome h1 { font-size: clamp(48px, 5.5vw, 76px); margin-block-end: 20px; }
@@ -45,6 +47,7 @@
 }
 @media (max-width: 1000px), (max-aspect-ratio: 1 / 1) {
   .welcome-choices { grid-column: 1 / -1; }
+  .welcome-gallery { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
 }
 @media (max-width: 720px) {
   .welcome { grid-template-columns: minmax(0, 1fr); gap: 24px; }
@@ -53,6 +56,7 @@
   .welcome .intro { font-size: 19px; }
   .welcome-choices { grid-row: 2; gap: 16px; }
   .welcome > .lens-panel { grid-row: 3; aspect-ratio: 2; max-block-size: 250px; }
+  .welcome-gallery { grid-row: 4; }
   .welcome .lens { width: min(44%, 220px); }
   .welcome-card { padding: 16px; gap: 12px; }
   .welcome-card-title { font-size: 24px; }

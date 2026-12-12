@@ -2,10 +2,11 @@ import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, message } from '../shared/api';
 import { I18n, UiMessage } from '../shared/i18n';
+import { WelcomeGallery } from './welcome-gallery';
 
 @Component({
   selector: 'app-welcome',
-  imports: [RouterLink],
+  imports: [RouterLink, WelcomeGallery],
   styleUrl: './welcome.css',
   template: `
     <section class="welcome">
@@ -34,6 +35,7 @@ import { I18n, UiMessage } from '../shared/i18n';
           <span class="welcome-card-start" aria-hidden="true">{{ i18n.text('welcome.startMulti') }}<span>→</span></span>
         </a>
       </div>
+      <app-welcome-gallery class="welcome-gallery" />
       @if (error(); as errors) { <p class="error welcome-error" role="alert">{{ i18n.notices(errors) }}</p> }
     </section>
   `,
