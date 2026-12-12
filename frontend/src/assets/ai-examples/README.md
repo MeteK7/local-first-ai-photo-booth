@@ -1,5 +1,7 @@
 # Illustrative entry and Lookbook photography
 
+`crowd-portrait.webp` is a local illustrative example from the configured provider's reference-assisted solo QA result on 2026-12-12. Its source is the existing fictional customer fixture; the supplied crowd image was a style-only second input. The full-resolution master remains in `.tools/crowd-review/02-solo-2-3.jpg`. Only this card asset is reduced to a 1242-pixel long edge and WebP quality 88. The entire formation is shown with `object-fit: contain`. The completed visual matrix and remaining aesthetic limitations are documented in `docs/testing/crowd-portrait.md`.
+
 The original fictional people and New Year sample are reused from the approved Editorial Gallery design review. The original portraits were AI-generated for that review and are illustrative examples, not photographs of customers or celebrities. They do not claim to demonstrate output from the configured Gemini model.
 
 `entry-superhero.webp` is an optimized copy of the user-supplied `Cinematic Armored Hero Portrait - Filled.png`, replacing the earlier supplied portrait. It appears in the middle of the AI introduction and on the Superhero card in the Lookbook. Its original source image is preserved. The file was resized proportionally to a 1242-pixel long edge and saved as WebP at quality 88; its depicted content was not regenerated. The supplied image's generation provenance is not independently established here. The earlier `superhero.webp` is retained as an unused design asset.

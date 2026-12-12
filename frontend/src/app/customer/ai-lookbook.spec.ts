@@ -25,6 +25,23 @@ async function setup() {
 describe('Lookbook presentation', () => {
   mockModalDialogs();
 
+  it('shows the full Crowd Portrait example and preserves thumbnail fallback and selection', async () => {
+    const { fixture, component } = await setup();
+    fixture.componentRef.setInput('catalog', { ...catalog, themes: [{ id: 'crowd-portrait',
+      names: { en: 'Crowd Portrait', tr: 'Kalabalıktan Portre' }, thumbnail: '/crowd.svg' }] });
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('.theme-card') as HTMLButtonElement;
+    expect(card.querySelector('img')!.classList.contains('crowd-portrait-example')).toBe(true);
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/crowd-portrait.webp');
+    const selected = vi.fn(); component.themeChange.subscribe(selected); card.click();
+    expect(selected).toHaveBeenCalledWith('crowd-portrait');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(card.getAttribute('aria-label')).toBe('Kalabalıktan Portre');
+    card.querySelector('img')!.dispatchEvent(new Event('error')); fixture.detectChanges();
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/crowd.svg');
+    fixture.destroy();
+  });
+
   it('shows the year slider only for Time Machine and emits exact years without generating', async () => {
     const { fixture, component } = await setup();
     const year = vi.fn(), create = vi.fn();

@@ -36,6 +36,7 @@
   );
 }
 .theme-photo img.red-carpet-portrait { --zoom: 1.1; transform: scale(var(--zoom)); transform-origin: center top; }
+.theme-photo img.crowd-portrait-example { object-fit: contain; object-position: center; }
 .sample-unavailable { display: grid; place-content: center; block-size: 100%; padding: 24px; text-align: center; color: var(--muted); }
 .theme-selected { position: absolute; inset: 12px 12px auto auto; border-radius: 5px; padding: 7px 12px; background: var(--paper); color: #242a2e; font-size: 18px; }
 .theme-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 96px; min-block-size: 96px; padding: 16px 18px; font-size: 25px; line-height: 1.25; }

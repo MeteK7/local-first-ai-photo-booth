@@ -70,6 +70,29 @@ async function mockBooth(page: Page, holdPreview = false, catalogOptions: Record
   };
 }
 
+for (const screen of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 1080, height: 1920 }]) {
+  for (const language of ['en', 'tr']) {
+    test(`Crowd Portrait seven-theme Lookbook at ${screen.width}x${screen.height} ${language}`, async ({ page }, testInfo) => {
+      const ids = ['time-machine', 'astronaut', 'scientist', 'red-carpet', 'superhero', 'tiny-world', 'crowd-portrait'];
+      const booth = await mockBooth(page, false, { themes: ids.map(id => ({ id,
+        names: { en: id === 'crowd-portrait' ? 'Crowd Portrait' : id,
+          tr: id === 'crowd-portrait' ? 'Kalabalıktan Portre' : id }, thumbnail: '/api/mock-theme.svg' })) });
+      await page.setViewportSize(screen); await page.goto('/session'); await chooseAI(page);
+      if (language === 'tr') await page.getByRole('button', { name: 'Türkçe', exact: true }).click();
+      await expect(page.locator('.theme-card')).toHaveCount(7);
+      const card = page.getByRole('button', { name: language === 'en' ? 'Crowd Portrait' : 'Kalabalıktan Portre', exact: true });
+      await card.click(); await expect(card).toHaveAttribute('aria-pressed', 'true');
+      const image = card.locator('img');
+      await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      expect(await image.evaluate(img => getComputedStyle(img).objectFit)).toBe('contain');
+      await expect(page.locator('.create-action')).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(screen.width);
+      await page.screenshot({ path: testInfo.outputPath('crowd-lookbook.png'), fullPage: true });
+      expect(booth.generations).toHaveLength(0); expect(booth.unexpected).toEqual([]);
+    });
+  }
+}
+
 for (const screen of [
   { width: 1476, height: 900, language: 'en' },
   { width: 1920, height: 1080, language: 'en' },

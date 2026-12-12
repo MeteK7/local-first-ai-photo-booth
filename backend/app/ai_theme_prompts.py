@@ -1,0 +1,24 @@
+"""Identity wording for transformations whose material is part of the theme."""
+
+CROWD_THEME = "crowd-portrait"
+CROWD_REFERENCE_SHA256 = "bb63af9cb0fe99e6b3c73c8943717eba72125effe1306ebe01b07544cdc227a9"
+REFERENCE_ROLES = (
+    " Image 1 is the source photograph: preserve only its subjects' identities, expressions, clothing, poses "
+    "and composition. Image 2 is solely a style reference for the aerial crowd, fine human figures and "
+    "organic distribution. Do not copy Image 2's person's face, hair, pose or clothing. Make the individual "
+    "people somewhat more visible than in Image 2 without reducing the accuracy of Image 1's subjects. "
+    "Avoid uniform rows: vary individual orientations and spacing inside the facial regions as well as outside. "
+)
+CROWD_IDENTITY = (
+    "Recreate every subject in the supplied photograph with recognizable identity, age, facial structure, "
+    "skin-tone relationships, expression, hairstyle, clothing, accessories, pose and relative position. "
+    "All apparent skin texture and facial detail must be formed entirely by individual clothed people, "
+    "never actual skin, a photographic face underneath, or a painted surface. "
+    "Never imitate any other real or famous person's likeness. Use an original fictional design, "
+    "without celebrity references, logos or copyrighted characters. Keep all subjects unobstructed "
+    "and comfortably inside the print margins. Produce one photorealistic image. "
+)
+
+
+def identity_for_theme(theme_id: str, default: str) -> str:
+    return CROWD_IDENTITY if theme_id == CROWD_THEME else default

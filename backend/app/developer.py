@@ -296,7 +296,7 @@ def save_replay(job_id: UUID, request: Request, booth_admin: str | None = Cookie
             image = asset_path(settings.data_root, "ai-generated", job.id).read_bytes()
         except (OSError, ValueError, AIFailure):
             raise LocalizedError(404, "developer.photoMissing") from None
-        key, metadata = ReplayStore.identity(photo, job.template_id, job.model, job.prompt, job.prompt_version, job.aspect_ratio, job.image_size)
+        key, metadata = ReplayStore.identity(photo, job.template_id, job.model, job.prompt, job.prompt_version, job.aspect_ratio, job.image_size, job.reference_sha256)
     ReplayStore(settings).save(key, metadata, image)
     return {"key": key}
 

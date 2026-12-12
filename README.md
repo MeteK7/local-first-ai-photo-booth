@@ -121,6 +121,12 @@ npm --prefix .\frontend run build
 
 The API accepts an integer `year` only for `theme_id: "time-machine"`; it is required for that theme. Each job saves the year and the complete photographic instructions, so provider retries and developer replay retain the same era.
 
+### Crowd Portrait
+
+Crowd Portrait is an independent theme that recreates all subjects using individual people on pale open ground. Apply migrations through `20261212_22`; the theme is enabled on new installations following the completed visual review. See [Crowd Portrait verification](docs/testing/crowd-portrait.md) for the results and enable/disable commands. Its isolated identity wording requires apparent skin and facial detail to consist entirely of people. Reference-assisted jobs snapshot the bundled style reference separately from the customer's original.
+
+Crowd Portrait keeps the provider's native image dimensions for preview, direct download and both QR delivery modes. A separate 300 dpi JPEG supplies the existing 1200 × 1800 or 1800 × 1200 print path. Existing themes and saved results retain their output handling.
+
 ## Developer test mode
 
 Apply the new migration once, with the booth stopped:

@@ -21,11 +21,12 @@ from app.photos import OriginalPhoto, require_result, require_session, stored_fi
 from app.sessions import Experience
 from app.developer import test_provider_name
 from app.time_machine import MIN_YEAR, year_prompt, year_selection
+from app.ai_theme_prompts import CROWD_THEME, CROWD_REFERENCE_SHA256, REFERENCE_ROLES, identity_for_theme
 
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
 CONSENT_VERSION = "gemini-photo-v1-2026-11"
 PROVIDERS = ("gemini", "mock")
-THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world")
+THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world", CROWD_THEME)
 
 
 class JobState(StrEnum):
@@ -90,6 +91,7 @@ class AIJob(Base):
     is_test: Mapped[bool] = mapped_column(server_default="false")
     test_config: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     prompt_version: Mapped[str] = mapped_column(String(64), server_default="1")
+    reference_sha256: Mapped[str | None] = mapped_column(String(64))
     year: Mapped[int | None]
 
 
@@ -299,7 +301,10 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
             raise LocalizedError(503, "ai.status.failed") from None
         provider = provider_name
         job = AIJob(id=uuid4(), original_id=body.asset_id, template_id=theme.id,
-                    prompt=IDENTITY_INSTRUCTIONS + theme.prompt + (year_prompt(body.year) if body.year is not None else ""),
+                    prompt=identity_for_theme(theme.id, IDENTITY_INSTRUCTIONS) + theme.prompt
+                        + (REFERENCE_ROLES if theme.id == CROWD_THEME else "")
+                        + (year_prompt(body.year) if body.year is not None else ""),
+                    reference_sha256=CROWD_REFERENCE_SHA256 if theme.id == CROWD_THEME else None,
                     year=body.year, provider=provider,
                     sends_photo=provider == "gemini", consented_at=now, consent_version=CONSENT_VERSION,
                     request_id=body.request_id, created_at=now, updated_at=now,

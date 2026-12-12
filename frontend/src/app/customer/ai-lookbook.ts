@@ -13,6 +13,7 @@ const themePortraits: Readonly<Partial<Record<string, { asset: string; width: nu
   scientist: { asset: 'scientist', width: 994, height: 1242, crown: 29 },
   superhero: { asset: 'entry-superhero', width: 850, height: 1242, crown: 104 },
   'tiny-world': { asset: 'tiny-world', width: 414, height: 621, crown: 12 },
+  'crowd-portrait': { asset: 'crowd-portrait', width: 1696, height: 2528, crown: 0 },
 };
 
 /** Theme selection only. Consent, job ownership and delivery remain with AIPhotography. */
@@ -54,7 +55,8 @@ const themePortraits: Readonly<Partial<Record<string, { asset: string; width: nu
               @if (portrait(theme.id); as example) {
                 <img [src]="'/assets/ai-examples/' + example.asset + '.webp'" class="theme-portrait"
                      [style.--portrait-proportions]="example.height / example.width" [style.--portrait-crown]="example.crown / example.height"
-                     [class.red-carpet-portrait]="theme.id === 'red-carpet'" alt="" (error)="imageFailed(theme.id)">
+                     [class.red-carpet-portrait]="theme.id === 'red-carpet'"
+                     [class.crowd-portrait-example]="theme.id === 'crowd-portrait'" alt="" (error)="imageFailed(theme.id)">
               }
               @else if ((failedImages().get(theme.id) ?? 0) < 2) { <img [src]="theme.thumbnail" alt="" (error)="imageFailed(theme.id)"> }
               @else { <span class="sample-unavailable">{{ i18n.text('ai.entry.exampleUnavailable') }}</span> }
