@@ -133,6 +133,8 @@ Crowd Portrait keeps the provider's native image dimensions for preview, direct 
 
 Migration `20261212_23` adds the enabled theme and a saved job language after the completed visual recheck. See [Limited Edition verification](docs/testing/limited-edition.md) for the prompt, findings and deployment status. Digital images retain native dimensions; standard-size print files use the existing print path.
 
+Apply through `20261212_24` for edge-to-edge Limited Edition framing: the package fills the canvas, with background only at its rounded corners. Printer margins remain controlled by the existing printer settings.
+
 ## Developer test mode
 
 Apply the new migration once, with the booth stopped:

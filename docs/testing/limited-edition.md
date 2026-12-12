@@ -13,8 +13,9 @@ The full base scene prompt is in `backend/migrations/versions/20261212_23_limite
 `backend/app/limited_edition.py` supplies three additions to the saved job prompt:
 
 - An isolated identity prefix preserving likeness and clothing while requiring manufactured miniature materials. The shared living-skin instruction is not prepended to this theme; all other identity prefixes remain unchanged.
-- Canvas-specific framing. Landscape asks for an actual wide horizontal package, rather than cropping a tall card. Both orientations require all four corners and the hanging tab, with background on every side and the package occupying at most about 80% of either canvas dimension.
+- Canvas-specific framing. Landscape asks for an actual wide horizontal package, rather than cropping a tall card. Following the user's margin correction, both orientations use a frontal package whose straight outer edges coincide with the canvas boundaries. Background is permitted only in the small cutouts at the natural rounded corners. Figures, accessories, hanging slot and lettering fit inside the package using internal design spacing; printer margins are handled by the existing print configuration.
 - Exact localized text from the shared catalogs: **LIMITED EDITION / 1 OF 1** in English; **SINIRLI ÜRETİM / 1/1** in Turkish. The badge must contain only the requested edition number, without English decorative words. The selected locale and complete prompt are saved before queue execution, so retries, session reloads and developer replay preserve the generated text language. Reusing a Limited Edition request ID with a different locale returns a conflict.
+- Check Turkish title letterforms, not just recognizable words: all three I letters in **SINIRLI** must be plain dotless capitals (`U+0049`). **ÜRETİM** retains Ü and dotted capital İ (`U+0130`). The generation prompt explicitly distinguishes these glyphs; generated lettering can still be wrong and needs visual inspection. Saved results and their prompt snapshots retain their original lettering and instructions.
 
 Generation uses the configured model with its existing 2K request and EXIF-aware or customer-selected print orientation. No style reference, crowd logic, cutout pipeline, custom toy renderer or text-overlay system is used. The complete-prompt option prevents the provider from adding conflicting skin instructions. Each returned image is normalized to a metadata-free high-quality JPEG at native dimensions for preview, direct download and both QR delivery modes. A separate 1200 × 1800 or 1800 × 1200 / 300 dpi print derivative uses existing normalization and print routing. Original photos are retained unchanged.
 
@@ -35,6 +36,14 @@ The sources were the existing fictional solo portrait and the fictional couple/f
 | 7 | Solo | Landscape | Turkish | Revised prompt: full wide package, all edges/hanging tab and full figure visible; exact Turkish title and number-only badge without English filler. |
 
 The revised canvas-specific framing and stricter badge wording were tested live in the seventh targeted attempt. The entire initial matrix was not regenerated after that targeted correction. Model variation in exact lettering, accessory count and likeness remains a limitation, especially in larger groups.
+
+## Outer-margin correction
+
+The subsequent customer examples `8ef0251f-cc5a-429e-88b6-34d6b27c02e4.jpg` and `337469b9-18d3-4ac0-a24f-631881e087ac.jpg` showed unnecessary background bands around the package. These came from the earlier explicit background-margin / 80%-canvas instruction, rather than the printer. The current framing prompt removes that instruction and requests edge-to-edge packaging with only rounded-corner cutouts.
+
+Migration `20261212_24` replaces the shipped Limited Edition base prompt's external studio/print-margin paragraph, preserving operator edits outside that exact wording. The runtime framing instruction is also updated. Existing saved jobs and photographs retain their snapshots and files. The correction applies to newly requested generations; printer settings, output sizes, QR delivery and other themes are unchanged. No additional paid generation was made for this prompt-only correction.
+
+The correction was applied to the idle local booth on 2026-12-12. Operating schema `20261212_24`, enabled theme state, removal of the old margin wording, both runtime orientation instructions, and database/storage readiness were verified after the normal restart. The 38 focused provider/prompt checks and four localized orientation database cases passed. Visual adherence of future model outputs has not been confirmed by another paid generation.
 
 The ignored `.tools/limited-edition-review/` folder retains all seven native results, their ledger, separate print derivatives and the boards `turkish-review.jpg`, `sets-review.jpg` and `framing-recheck.jpg`. The selected portrait previews are saved locally in `frontend/src/assets/ai-examples/` with provenance in that folder's README.
 

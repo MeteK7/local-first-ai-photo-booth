@@ -27,6 +27,8 @@ def test_localized_collectible_jobs_preserve_prompt_master_and_print(booth, monk
             assert not reference_images and IDENTITY_INSTRUCTIONS not in prompt
             assert packaging_prompt(locale) in prompt
             assert framing_prompt(ratio) in prompt
+            assert "80 percent" not in prompt
+            assert "comfortably within the image boundaries and print margins" not in prompt
             assert aspect_ratio == ratio and image_size == "2K"
             output = BytesIO()
             Image.new("RGB", size, "#e1cbaa").save(output, "PNG")

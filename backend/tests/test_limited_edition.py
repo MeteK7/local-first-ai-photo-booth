@@ -32,6 +32,12 @@ def test_packaging_text_and_manufactured_identity_reach_provider(locale, title, 
         parts = payload["contents"][0]["parts"]
         assert len(parts) == 2  # This theme uses the source alone, never the crowd reference.
         assert parts[0]["text"] == prompt
+        if locale == "tr":
+            assert '"SINIRLI ÜRETİM"' in parts[0]["text"]
+            assert "all three I letters are plain dotless uppercase I (U+0049)" in parts[0]["text"]
+            assert "Turkish capital İ (U+0130)" in parts[0]["text"]
+        else:
+            assert "dotless uppercase I" not in parts[0]["text"]
         assert base64.b64decode(parts[1]["inlineData"]["data"]) == b"source"
         assert IDENTITY_INSTRUCTIONS not in parts[0]["text"]
         return httpx.Response(200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": [
@@ -60,4 +66,5 @@ def test_framing_adapts_actual_package_shape_and_keeps_all_edges_visible():
     assert "portrait-format" in framing_prompt("2:3")
     for ratio in ("3:2", "2:3"):
         assert "all four outer corners" in framing_prompt(ratio)
-        assert "80 percent" in framing_prompt(ratio)
+        assert "fill the canvas edge-to-edge" in framing_prompt(ratio)
+        assert "only in the small corner cutouts" in framing_prompt(ratio)

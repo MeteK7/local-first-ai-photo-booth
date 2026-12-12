@@ -19,6 +19,13 @@ def packaging_prompt(locale: Locale) -> str:
     language = "Turkish" if locale == "tr" else "English"
     title = translate("ai.limitedEdition.packaging.title", locale)
     label = translate("ai.limitedEdition.packaging.label", locale)
+    letterforms = (
+        " In SINIRLI, all three I letters are plain dotless uppercase I (U+0049); "
+        "never place a dot above any of them. In ÜRETİM, preserve the umlaut on Ü "
+        "and the dot above the Turkish capital İ (U+0130). Copy the supplied uppercase "
+        "title without recasing or substituting letters. Check the title letter by letter "
+        "before finalizing the image. "
+    ) if locale == "tr" else ""
     return (
         f' All visible packaging text must be in {language}. Render the prominent title exactly "{title}" '
         f'and the exclusive collector badge exactly "{label}". Use crisp, attractive, legible typography '
@@ -27,6 +34,7 @@ def packaging_prompt(locale: Locale) -> str:
         "The collector badge contains only its requested number text, without words above or below it. "
         "Do not add EXCLUSIVE, COLLECTOR, SERIES, EDITION or any other decorative badge wording. "
         "These exact two text elements override conventional retail-packaging slogans. "
+        + letterforms
     )
 
 
@@ -34,9 +42,13 @@ def framing_prompt(aspect_ratio: str) -> str:
     shape = ("a wide, horizontally proportioned collector box, with accessories arranged beside the figures"
              if aspect_ratio == "3:2" else "a portrait-format collector package with a balanced vertical layout")
     return (
-        f" Compose {shape}. Photograph the complete package from sufficient distance: "
-        "the cardboard, transparent cover, top hanging tab and all four outer corners must be visible. "
-        "Leave an uninterrupted studio-background margin around every side, with the package occupying "
-        "no more than about 80 percent of either canvas dimension. Do not zoom in or crop the top edge "
-        "to enlarge the figure. Adapt the actual package proportions to the canvas instead. "
+        f" Compose {shape}, matching the actual backing card proportions to the requested canvas. "
+        "Use a straight-on frontal view with the backing card parallel to the image plane. "
+        "The outer packaging frame must fill the canvas edge-to-edge: its straight top, bottom, left "
+        "and right edges coincide with the image boundaries. Add no external margin, white border, "
+        "studio-background band, floor or extra print padding around the package. "
+        "Keep all four outer corners visible with their natural rounded radius; background may appear "
+        "only in the small corner cutouts outside those rounded corners, never as a band along an edge. "
+        "Fit the entire figure, feet, accessories, hanging slot, title and edition label inside the packaging "
+        "with internal design spacing. Preserve the complete contents without stretching or cutting them off. "
     )
