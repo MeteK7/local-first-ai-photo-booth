@@ -189,22 +189,110 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }
       for (const button of layout.visibleButtons) { expect(button.height).toBeGreaterThanOrEqual(64); expect(button.right).toBeLessThanOrEqual(size.width); expect(button.bottom).toBeLessThanOrEqual(size.height); }
       await page.locator('.ai-choice-action').click();
       const consent = page.locator('.consent-screen'); await expect(consent).toBeVisible();
-      await expect(consent.getByRole('checkbox')).not.toBeChecked();
+      const checkbox = consent.getByRole('checkbox', { name: language === 'en'
+        ? 'I consent to the AI processing of my selected photo.'
+        : 'Seçtiğim fotoğrafın yapay zekâ ile işlenmesine açık rıza veriyorum.' });
+      await expect(checkbox).not.toBeChecked();
       await expect(consent.locator('.entry-primary')).toBeDisabled();
+      await expect(consent.locator('.consent-actions .entry-secondary')).toBeEnabled();
+      await expect(consent.locator('.consent-copy p')).toHaveCount(0);
+      await expect(consent.locator('.consent-photograph figcaption')).toHaveCount(0);
       expect(booth.generations).toHaveLength(0);
-      await expect(consent.locator('.consent-notice')).toContainText(language === 'en' ? '55 days' : '55 gün');
+      const privacy = consent.getByRole('button', { name: language === 'en'
+        ? 'Read the AI privacy notice' : 'Yapay zekâ aydınlatma metnini okuyun', exact: true });
+      const dialog = page.getByRole('dialog', { name: language === 'en' ? 'AI privacy notice' : 'Yapay zekâ aydınlatma metni', exact: true });
+      await expect(dialog).not.toBeVisible();
       if ((size.width === 1920 && language === 'en') || (size.width === 1080 && language === 'tr')) await page.screenshot({ path: testInfo.outputPath('approved-consent.png') });
       layout = await geometry(); expect(layout.width).toBe(size.width);
       expect(layout.height).toBeLessThanOrEqual(size.height + 1);
       for (const button of layout.visibleButtons) { expect(button.height).toBeGreaterThanOrEqual(64); expect(button.bottom).toBeLessThanOrEqual(size.height); }
-      await consent.getByRole('checkbox').check();
+      const primaryTile = await consent.locator('.consent-actions .entry-primary').boundingBox();
+      const secondaryTile = await consent.locator('.consent-actions .entry-secondary').boundingBox();
+      const privacyRow = await privacy.boundingBox();
+      const checkboxRow = await consent.locator('.consent-check').boundingBox();
+      const actions = await consent.locator('.consent-actions').boundingBox();
+      expect(primaryTile!.width / secondaryTile!.width).toBeCloseTo(1.5, 1);
+      expect(primaryTile!.y).toBeCloseTo(secondaryTile!.y, 0);
+      expect(primaryTile!.height).toBeGreaterThanOrEqual(220);
+      expect(secondaryTile!.height).toBeCloseTo(primaryTile!.height, 0);
+      expect(privacyRow!.width).toBeCloseTo(actions!.width, 0);
+      expect(privacyRow!.y + privacyRow!.height).toBeLessThanOrEqual(checkboxRow!.y);
+      expect(checkboxRow!.y + checkboxRow!.height).toBeLessThanOrEqual(actions!.y);
+      for (const tile of await consent.locator('.consent-tile').all()) {
+        const content = await tile.evaluate(element => {
+          const bounds = element.getBoundingClientRect();
+          const icon = element.querySelector('.tile-symbol')!.getBoundingClientRect();
+          const label = element.querySelector('.tile-label')!.getBoundingClientRect();
+          return { iconHeight: icon.height, iconLeft: icon.left - bounds.left,
+            gap: label.top - icon.bottom, bottomInset: bounds.bottom - label.bottom,
+            labelRight: label.right, right: bounds.right };
+        });
+        expect(content.iconHeight).toBeGreaterThanOrEqual(72); expect(content.iconLeft).toBeLessThanOrEqual(32);
+        expect(content.gap).toBeGreaterThanOrEqual(16); expect(content.gap).toBeLessThanOrEqual(28);
+        expect(content.bottomInset).toBeGreaterThanOrEqual(16);
+        expect(content.labelRight).toBeLessThan(content.right);
+      }
+      const mutations: string[] = [];
+      page.on('request', request => { if (request.method() !== 'GET') mutations.push(request.url()); });
+      await privacy.focus(); await page.keyboard.press('Enter');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole('heading')).toBeFocused();
+      await page.keyboard.press('Shift+Tab'); await expect(dialog.getByRole('region')).toBeFocused();
+      await expect(dialog.locator('.consent-notice')).toContainText(language === 'en' ? '55 days' : '55 gün');
+      await expect(dialog.locator('.consent-notice')).toContainText(language === 'en' ? "Google's Gemini" : "Google'ın Gemini");
+      await expect(dialog.locator('.consent-notice')).toContainText(language === 'en' ? 'outside Türkiye' : 'Türkiye dışında');
+      await expect(dialog.locator('.consent-notice')).toContainText(language === 'en' ? 'until the operator deletes' : 'işletmeci silene kadar');
+      const close = dialog.getByRole('button', { name: language === 'en' ? 'Close' : 'Kapat', exact: true });
+      await page.keyboard.press('Tab'); await expect(close).toBeFocused();
+      await page.keyboard.press('Tab'); await expect(dialog.getByRole('region')).toBeFocused();
+      await page.keyboard.press('Tab'); await expect(close).toBeFocused();
+      await page.keyboard.press('Shift+Tab'); await expect(dialog.getByRole('region')).toBeFocused();
+      if ((size.width === 1920 && language === 'en') || (size.width === 1080 && language === 'tr')) await dialog.screenshot({ path: testInfo.outputPath('privacy-notice.png') });
+      await page.keyboard.press('Escape');
+      await expect(dialog).not.toBeVisible(); await expect(privacy).toBeFocused();
+      await expect(checkbox).not.toBeChecked();
+      await expect(consent.locator('.entry-primary')).toBeDisabled();
+      await privacy.click(); await expect(dialog).toBeVisible();
+      await close.click(); await expect(dialog).not.toBeVisible(); await expect(privacy).toBeFocused();
+      await expect(checkbox).not.toBeChecked();
+      await checkbox.check();
+      await privacy.click(); await close.click(); await expect(checkbox).toBeChecked();
+      if ((size.width === 1920 && language === 'en') || (size.width === 1080 && language === 'tr')) await page.screenshot({ path: testInfo.outputPath('consent-tiles-enabled.png') });
       await consent.locator('.entry-primary').click();
       await expect(page.locator('.ai-themes')).toBeVisible();
       expect(booth.generations).toHaveLength(0);
+      expect(mutations).toEqual([]);
       expect(booth.unexpected).toEqual([]);
     });
   }
 }
+
+test('privacy notice scrolls within the dialog and keeps its close action available', async ({ page }) => {
+  const booth = await mockBooth(page, false, { provider: 'gemini' });
+  await page.setViewportSize({ width: 1366, height: 768 }); await page.goto('/session');
+  await page.locator('.ai-choice-action').click();
+  await page.setViewportSize({ width: 1366, height: 520 });
+  const privacy = page.getByRole('button', { name: 'Read the AI privacy notice', exact: true });
+  await privacy.click();
+  const dialog = page.getByRole('dialog', { name: 'AI privacy notice', exact: true });
+  const copy = dialog.getByRole('region');
+  const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  expect(await copy.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await copy.focus(); await page.keyboard.press('End');
+  await expect.poll(() => copy.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  const bounds = await close.boundingBox();
+  expect(bounds!.y).toBeGreaterThanOrEqual(0); expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(520);
+  await close.click(); await expect(privacy).toBeFocused();
+  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await privacy.click();
+  await expect(copy).not.toBeFocused();
+  expect(await copy.evaluate(element => element.scrollTop)).toBe(0);
+  await close.click();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Agree and choose a theme', exact: true }).click();
+  await expect(page.locator('.ai-themes')).toBeVisible();
+  expect(booth.generations).toHaveLength(0); expect(booth.unexpected).toEqual([]);
+});
 
 test('first saved photo stays understandable at the cap and with a failed thumbnail on a narrow screen', async ({ page }) => {
   const saved: AIJob = { id: 'mock-colour-result', kind: 'effect', state: 'completed', theme_id: 'astronaut', provider: 'mock',
@@ -350,7 +438,8 @@ test('reveals only an available image and hands off to unchanged effect delivery
   await expect(page.locator('.ai-panel .photo-stage img')).toHaveAttribute('src', photos + '/ai/mock-colour-result/preview');
   await expect(page.locator('.ai-panel a[download]')).toHaveAttribute('href', photos + '/ai/mock-colour-result/download');
   // Opening the new picker must not replace, regenerate or strand a saved effect.
-  await expect(page.locator('.ai-panel .ai-themes, .ai-panel select')).toHaveCount(0);
+  await expect(page.locator('.ai-panel .ai-themes')).toHaveCount(0);
+  await expect(page.locator('.ai-panel').getByRole('combobox', { name: 'Print format', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Choose a theme', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Explore theme gallery', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Create another AI photo', exact: true }).click();
