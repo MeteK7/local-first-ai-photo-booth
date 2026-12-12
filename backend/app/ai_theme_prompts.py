@@ -1,5 +1,7 @@
 """Identity wording for transformations whose material is part of the theme."""
 
+from app.limited_edition import THEME_ID as LIMITED_THEME, IDENTITY as LIMITED_IDENTITY
+
 CROWD_THEME = "crowd-portrait"
 CROWD_REFERENCE_SHA256 = "bb63af9cb0fe99e6b3c73c8943717eba72125effe1306ebe01b07544cdc227a9"
 REFERENCE_ROLES = (
@@ -21,4 +23,8 @@ CROWD_IDENTITY = (
 
 
 def identity_for_theme(theme_id: str, default: str) -> str:
-    return CROWD_IDENTITY if theme_id == CROWD_THEME else default
+    return {CROWD_THEME: CROWD_IDENTITY, LIMITED_THEME: LIMITED_IDENTITY}.get(theme_id, default)
+
+
+MATERIAL_THEMES = frozenset({CROWD_THEME, LIMITED_THEME})
+NATIVE_DELIVERY_THEMES = frozenset({CROWD_THEME, LIMITED_THEME})

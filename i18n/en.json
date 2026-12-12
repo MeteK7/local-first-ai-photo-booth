@@ -1,4 +1,6 @@
 {
+  "ai.limitedEdition.packaging.title": "LIMITED EDITION",
+  "ai.limitedEdition.packaging.label": "1 OF 1",
   "admin.printerSettings.title": "Printer Settings",
   "admin.printerSettings.configuration": "4 × 6 photo printing",
   "admin.printerSettings.mode": "Print mode",

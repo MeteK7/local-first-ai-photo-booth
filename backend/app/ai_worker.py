@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.ai_photos import AIJob, AIUsage, CONSENT_VERSION, JobState, PROVIDERS, live_test_count, quota_lock, usage_day
 from app.ai_providers import AIFailure, load_reference, make_provider, native_image, print_image, upload_copy
-from app.ai_theme_prompts import CROWD_THEME
+from app.ai_theme_prompts import MATERIAL_THEMES, NATIVE_DELIVERY_THEMES
 from app.i18n import translate
 from app.media import jpeg_dimensions, save_jpeg
 from app.photos import OriginalPhoto, stored_asset_path
@@ -93,7 +93,7 @@ async def process(settings, sessions, job):
         inputs = {}
         if job.reference_sha256:
             inputs["reference_images"] = (await asyncio.to_thread(load_reference, job.reference_sha256),)
-        if job.template_id == CROWD_THEME:
+        if job.template_id in MATERIAL_THEMES:
             inputs["complete_prompt"] = True
         if job.is_test:
             from app.developer_providers import test_provider
@@ -124,7 +124,7 @@ async def process(settings, sessions, job):
                 await asyncio.sleep(min(2 ** attempt, max(0, remaining / 10)))
             else:
                 finish_attempt(sessions, usage_id, "completed", result)
-                if job.template_id == CROWD_THEME:
+                if job.template_id in NATIVE_DELIVERY_THEMES:
                     jpeg = await asyncio.to_thread(native_image, result.image, job.aspect_ratio)
                     print_jpeg = await asyncio.to_thread(print_image, jpeg, job.aspect_ratio)
                 else:

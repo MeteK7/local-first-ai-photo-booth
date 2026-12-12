@@ -4,7 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 from app.ai_photos import AIJob, require_completed_effect
-from app.ai_theme_prompts import CROWD_THEME
+from app.ai_theme_prompts import NATIVE_DELIVERY_THEMES
 from app.creative import require_creative_result
 from app.photos import ResultKind, require_result
 
@@ -20,7 +20,7 @@ RESULT_AREAS: dict[PhotoResultKind, str] = {
 def print_result_area(db, kind: PhotoResultKind, asset_id: UUID) -> str:
     if kind == "effect":
         job = db.get(AIJob, asset_id)
-        if job is not None and job.template_id == CROWD_THEME:
+        if job is not None and job.template_id in NATIVE_DELIVERY_THEMES:
             return "ai-print"
     return RESULT_AREAS[kind]
 

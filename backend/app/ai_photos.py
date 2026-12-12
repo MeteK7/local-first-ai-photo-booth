@@ -16,17 +16,18 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db import Base
 from app.ai_providers import IDENTITY_INSTRUCTIONS, available, oriented_dimensions, print_ratio, selected_provider
-from app.i18n import LocalizedError, UiMessage, translate
+from app.i18n import DEFAULT_LOCALE, Locale, LocalizedError, UiMessage, translate
 from app.photos import OriginalPhoto, require_result, require_session, stored_file
 from app.sessions import Experience
 from app.developer import test_provider_name
 from app.time_machine import MIN_YEAR, year_prompt, year_selection
 from app.ai_theme_prompts import CROWD_THEME, CROWD_REFERENCE_SHA256, REFERENCE_ROLES, identity_for_theme
+from app.limited_edition import THEME_ID as LIMITED_THEME, framing_prompt, packaging_prompt
 
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
 CONSENT_VERSION = "gemini-photo-v1-2026-11"
 PROVIDERS = ("gemini", "mock")
-THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world", CROWD_THEME)
+THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world", CROWD_THEME, LIMITED_THEME)
 
 
 class JobState(StrEnum):
@@ -92,6 +93,7 @@ class AIJob(Base):
     test_config: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     prompt_version: Mapped[str] = mapped_column(String(64), server_default="1")
     reference_sha256: Mapped[str | None] = mapped_column(String(64))
+    locale: Mapped[str] = mapped_column(String(2), server_default=DEFAULT_LOCALE)
     year: Mapped[int | None]
 
 
@@ -119,6 +121,7 @@ class GenerateRequest(BaseModel):
     consent_version: str = ""
     consent_provider: Literal["mock", "gemini"]
     output_format: Literal["auto", "3:2", "2:3"] = "auto"
+    locale: Locale = DEFAULT_LOCALE
     year: StrictInt | None = Field(default=None, ge=MIN_YEAR)
 
     @model_validator(mode="after")
@@ -273,7 +276,8 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
         previous = db.scalar(select(AIJob).where(AIJob.request_id == body.request_id))
         if previous:
             if (previous.original_id != body.asset_id or previous.template_id != body.theme_id
-                    or previous.year != body.year):
+                    or previous.year != body.year
+                    or body.theme_id == LIMITED_THEME and previous.locale != body.locale):
                 raise LocalizedError(409, "ai.status.requestConflict")
             response.status_code = 200
             return job_view(previous)
@@ -300,16 +304,18 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
         except (OSError, ValueError):
             raise LocalizedError(503, "ai.status.failed") from None
         provider = provider_name
+        aspect_ratio = print_ratio(width, height, body.output_format)
         job = AIJob(id=uuid4(), original_id=body.asset_id, template_id=theme.id,
                     prompt=identity_for_theme(theme.id, IDENTITY_INSTRUCTIONS) + theme.prompt
                         + (REFERENCE_ROLES if theme.id == CROWD_THEME else "")
+                        + (framing_prompt(aspect_ratio) + packaging_prompt(body.locale) if theme.id == LIMITED_THEME else "")
                         + (year_prompt(body.year) if body.year is not None else ""),
                     reference_sha256=CROWD_REFERENCE_SHA256 if theme.id == CROWD_THEME else None,
-                    year=body.year, provider=provider,
+                    year=body.year, locale=body.locale, provider=provider,
                     sends_photo=provider == "gemini", consented_at=now, consent_version=CONSENT_VERSION,
                     request_id=body.request_id, created_at=now, updated_at=now,
                     deadline_at=now + timedelta(seconds=test_timeout(settings, config)),
-                    model=settings.ai_model, aspect_ratio=print_ratio(width, height, body.output_format),
+                    model=settings.ai_model, aspect_ratio=aspect_ratio,
                     image_size="2K", state=JobState.QUEUED, detail=translate("ai.status.queued"),
                     is_test=session.is_test, test_config=config, prompt_version=settings.ai_prompt_version)
         db.add(job)

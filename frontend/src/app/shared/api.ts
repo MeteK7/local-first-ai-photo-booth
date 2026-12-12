@@ -389,6 +389,7 @@ export class Api {
     return firstValueFrom(this.http.post<AIJob>(`${photos}/ai`, {
       asset_id: photo.id, theme_id: themeId, request_id: requestId,
       consent: true, consent_version: consentVersion, consent_provider: consentProvider, output_format: outputFormat,
+      locale: this.i18n.locale(),
       ...(year === undefined ? {} : { year }),
     }).pipe(timeout(8000)));
   }

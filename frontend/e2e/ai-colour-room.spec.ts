@@ -72,6 +72,35 @@ async function mockBooth(page: Page, holdPreview = false, catalogOptions: Record
 
 for (const screen of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 1080, height: 1920 }]) {
   for (const language of ['en', 'tr']) {
+    test(`Limited Edition eight-theme Lookbook at ${screen.width}x${screen.height} ${language}`, async ({ page }, testInfo) => {
+      const ids = ['time-machine', 'astronaut', 'scientist', 'red-carpet', 'superhero', 'tiny-world', 'crowd-portrait', 'limited-edition'];
+      const booth = await mockBooth(page, false, { themes: ids.map(id => ({ id,
+        names: { en: id === 'limited-edition' ? 'Limited Edition' : id,
+          tr: id === 'limited-edition' ? 'Sınırlı Üretim' : id }, thumbnail: '/api/mock-theme.svg' })) });
+      await page.setViewportSize(screen); await page.goto('/session'); await chooseAI(page);
+      if (language === 'tr') await page.getByRole('button', { name: 'Türkçe', exact: true }).click();
+      await expect(page.locator('.theme-card')).toHaveCount(8);
+      const card = page.getByRole('button', { name: language === 'en' ? 'Limited Edition' : 'Sınırlı Üretim', exact: true });
+      await card.click(); await expect(card).toHaveAttribute('aria-pressed', 'true');
+      const image = card.locator('img');
+      await expect(image).toHaveAttribute('src', `/assets/ai-examples/limited-edition-${language}.webp`);
+      await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      expect(await image.evaluate(img => getComputedStyle(img).objectFit)).toBe('contain');
+      await expect(page.locator('.create-action')).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(screen.width);
+      expect(booth.generations).toHaveLength(0);
+      await page.screenshot({ path: testInfo.outputPath('limited-edition-lookbook.png'), fullPage: true });
+      await page.locator('.format-field select').selectOption('3:2');
+      await page.locator('.create-action').click();
+      await expect.poll(() => booth.generations.length).toBe(1);
+      expect(booth.generations[0]).toMatchObject({ theme_id: 'limited-edition', locale: language, output_format: '3:2' });
+      expect(booth.unexpected).toEqual([]);
+    });
+  }
+}
+
+for (const screen of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 1080, height: 1920 }]) {
+  for (const language of ['en', 'tr']) {
     test(`Crowd Portrait seven-theme Lookbook at ${screen.width}x${screen.height} ${language}`, async ({ page }, testInfo) => {
       const ids = ['time-machine', 'astronaut', 'scientist', 'red-carpet', 'superhero', 'tiny-world', 'crowd-portrait'];
       const booth = await mockBooth(page, false, { themes: ids.map(id => ({ id,

@@ -25,6 +25,25 @@ async function setup() {
 describe('Lookbook presentation', () => {
   mockModalDialogs();
 
+  it('localizes the Limited Edition card and its complete packaging preview', async () => {
+    const { fixture, component } = await setup();
+    fixture.componentRef.setInput('catalog', { ...catalog, themes: [{ id: 'limited-edition',
+      names: { en: 'Limited Edition', tr: 'Sınırlı Üretim' }, thumbnail: '/limited-edition.svg' }] });
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('.theme-card') as HTMLButtonElement;
+    expect(card.getAttribute('aria-label')).toBe('Limited Edition');
+    expect(card.querySelector('img')!.classList.contains('collectible-example')).toBe(true);
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/limited-edition-en.webp');
+    const selected = vi.fn(); component.themeChange.subscribe(selected); card.click();
+    expect(selected).toHaveBeenCalledWith('limited-edition');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(card.getAttribute('aria-label')).toBe('Sınırlı Üretim');
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/limited-edition-tr.webp');
+    card.querySelector('img')!.dispatchEvent(new Event('error')); fixture.detectChanges();
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/limited-edition.svg');
+    fixture.destroy();
+  });
+
   it('shows the full Crowd Portrait example and preserves thumbnail fallback and selection', async () => {
     const { fixture, component } = await setup();
     fixture.componentRef.setInput('catalog', { ...catalog, themes: [{ id: 'crowd-portrait',

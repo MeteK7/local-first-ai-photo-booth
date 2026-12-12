@@ -127,6 +127,12 @@ Crowd Portrait is an independent theme that recreates all subjects using individ
 
 Crowd Portrait keeps the provider's native image dimensions for preview, direct download and both QR delivery modes. A separate 300 dpi JPEG supplies the existing 1200 × 1800 or 1800 × 1200 print path. Existing themes and saved results retain their output handling.
 
+### Limited Edition
+
+**Limited Edition / Sınırlı Üretim** turns each subject into a sculpted miniature collectible in premium original blister packaging, with separate accessory compartments. It uses the normal AI consent, queue, provider, saved-result and delivery workflow. Packaging typography follows the application language at generation time: **LIMITED EDITION / 1 OF 1** or **SINIRLI ÜRETİM / 1/1**. Switching language later does not alter a saved image.
+
+Migration `20261212_23` adds the enabled theme and a saved job language after the completed visual recheck. See [Limited Edition verification](docs/testing/limited-edition.md) for the prompt, findings and deployment status. Digital images retain native dimensions; standard-size print files use the existing print path.
+
 ## Developer test mode
 
 Apply the new migration once, with the booth stopped:

@@ -181,6 +181,21 @@ describe('AI photography additional path', () => {
     fixture.destroy();
   });
 
+  it('sends the selected application language for Limited Edition packaging', async () => {
+    const { fixture, http, component } = await setup();
+    component.catalog.set({ ...catalog, themes: [{ id: 'limited-edition',
+      names: { en: 'Limited Edition', tr: 'Sınırlı Üretim' }, thumbnail: '/limited-edition.svg' }] });
+    TestBed.inject(I18n).select('tr');
+    component.open(); component.consented.set(true); component.continue();
+    component.themeId.set('limited-edition'); component.format.set('3:2');
+    const pending = component.generate();
+    const generation = http.expectOne(`${base}/ai`);
+    expect(generation.request.body).toMatchObject({ theme_id: 'limited-edition', locale: 'tr', output_format: '3:2' });
+    generation.flush({ id: 'collectible-job', kind: 'effect', state: 'queued', theme_id: 'limited-edition',
+      provider: 'mock', messages: [], aspect_ratio: '3:2', deadline_at: new Date(Date.now() + 120000).toISOString() });
+    await pending; fixture.destroy();
+  });
+
   it('queues the selected photo with consent, uses a bounded wait and allows returning to Classic', async () => {
     const { fixture, http, component } = await setup();
     vi.useFakeTimers();
