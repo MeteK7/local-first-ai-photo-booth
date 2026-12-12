@@ -722,7 +722,5 @@
   "studio.treatment.mixed-paint-portrait.name": "Klasik Paint · Dikey",
   "studio.treatment.mixed-paint-landscape.name": "Klasik Paint · Yatay",
   "studio.treatment.mixed-paint-portrait.description": "Portre fotoğrafınız klasik Paint tuvalinde.",
-  "studio.treatment.mixed-paint-landscape.description": "Fotoğrafınız geniş bir klasik Paint tuvalinde.",
-  "ai.crowd.description": "Portreniz, binlerce ayrı insandan oluşur.",
-  "ai.crowd.detailHint": "Yakından keşfedin: tam çözünürlüklü indirme minik insanları korur."
+  "studio.treatment.mixed-paint-landscape.description": "Fotoğrafınız geniş bir klasik Paint tuvalinde."
 }

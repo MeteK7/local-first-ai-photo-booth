@@ -722,7 +722,5 @@
   "studio.treatment.mixed-paint-portrait.name": "Classic Paint · Portrait",
   "studio.treatment.mixed-paint-landscape.name": "Classic Paint · Landscape",
   "studio.treatment.mixed-paint-portrait.description": "Your portrait inside a classic Paint canvas.",
-  "studio.treatment.mixed-paint-landscape.description": "Your photo inside a wide classic Paint canvas.",
-  "ai.crowd.description": "Your portrait, formed by thousands of individual people.",
-  "ai.crowd.detailHint": "Best explored up close: your full-resolution download preserves the tiny people."
+  "studio.treatment.mixed-paint-landscape.description": "Your photo inside a wide classic Paint canvas."
 }

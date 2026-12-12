@@ -14,7 +14,6 @@ import httpx
 from PIL import Image, ImageDraw, ImageOps
 
 from app.config import Settings
-from app import crowd_portrait
 
 ENDPOINT = "https://generativelanguage.googleapis.com/v1/models/{model}:generateContent"
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -121,7 +120,7 @@ def upload_copy(source: bytes, max_edge: int = 2048) -> bytes:
         return stream.getvalue()
 
 
-def print_image(source: bytes, aspect_ratio: str, *, preserve_detail: bool = False) -> bytes:
+def print_image(source: bytes, aspect_ratio: str) -> bytes:
     if len(source) > MAX_IMAGE_BYTES:
         raise AIFailure()
     with Image.open(BytesIO(source)) as image:
@@ -129,19 +128,14 @@ def print_image(source: bytes, aspect_ratio: str, *, preserve_detail: bool = Fal
             raise AIFailure()
         oriented = ImageOps.exif_transpose(image).convert("RGB")
         # Small ratio discrepancies in model output are cropped, never stretched.
-        size = (crowd_portrait.DETAIL_SIZES if preserve_detail else PRINT_SIZES)[aspect_ratio]
+        size = PRINT_SIZES[aspect_ratio]
         if oriented.width < size[0] or oriented.height < size[1]:
             raise AIFailure("resolution")
-        if preserve_detail:
-            # Keep the largest native, exact-ratio image; never reduce this theme to print pixels.
-            ratio_width, ratio_height = (3, 2) if aspect_ratio == "3:2" else (2, 3)
-            unit = min(oriented.width // ratio_width, oriented.height // ratio_height)
-            size = (unit * ratio_width, unit * ratio_height)
         fitted = ImageOps.fit(oriented, size, method=Image.Resampling.LANCZOS)
         clean = Image.new("RGB", size)
         clean.paste(fitted)
         stream = BytesIO()
-        clean.save(stream, "JPEG", quality=95, dpi=(300, 300), **({"subsampling": 0} if preserve_detail else {}))
+        clean.save(stream, "JPEG", quality=95, dpi=(300, 300))
         return stream.getvalue()
 
 
@@ -160,7 +154,7 @@ class MockProvider:
         # Bundled offline sample, intentionally never a customer's generated likeness.
         sample = Path(__file__).parent / "assets" / "motion-study-sample.jpg"
         with Image.open(sample) as image:
-            canvas = ImageOps.fit(image.convert("RGB"), (crowd_portrait.DETAIL_SIZES if image_size == "4K" else PRINT_SIZES)[aspect_ratio],
+            canvas = ImageOps.fit(image.convert("RGB"), PRINT_SIZES[aspect_ratio],
                                   method=Image.Resampling.LANCZOS)
             draw = ImageDraw.Draw(canvas)
             draw.rectangle((0, canvas.height - 80, canvas.width, canvas.height), fill="#13171d")
@@ -180,7 +174,7 @@ class GeminiProvider:
         # generateContent is stateless: no stored interaction, history or file upload.
         body = {
             "contents": [{"role": "user", "parts": [
-                {"text": prompt if prompt.startswith((IDENTITY_INSTRUCTIONS, crowd_portrait.IDENTITY_INSTRUCTIONS)) else IDENTITY_INSTRUCTIONS + prompt},
+                {"text": prompt if prompt.startswith(IDENTITY_INSTRUCTIONS) else IDENTITY_INSTRUCTIONS + prompt},
                 {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(photo).decode("ascii")}},
             ]}],
             "generationConfig": {"responseModalities": ["IMAGE"],

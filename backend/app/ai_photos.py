@@ -21,12 +21,11 @@ from app.photos import OriginalPhoto, require_result, require_session, stored_fi
 from app.sessions import Experience
 from app.developer import test_provider_name
 from app.time_machine import MIN_YEAR, year_prompt, year_selection
-from app import crowd_portrait
 
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
 CONSENT_VERSION = "gemini-photo-v1-2026-11"
 PROVIDERS = ("gemini", "mock")
-THEME_ORDER = ("one-in-a-million", "time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world")
+THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world")
 
 
 class JobState(StrEnum):
@@ -300,14 +299,14 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
             raise LocalizedError(503, "ai.status.failed") from None
         provider = provider_name
         job = AIJob(id=uuid4(), original_id=body.asset_id, template_id=theme.id,
-                    prompt=(crowd_portrait.IDENTITY_INSTRUCTIONS if theme.id == crowd_portrait.THEME_ID else IDENTITY_INSTRUCTIONS) + theme.prompt + (year_prompt(body.year) if body.year is not None else ""),
+                    prompt=IDENTITY_INSTRUCTIONS + theme.prompt + (year_prompt(body.year) if body.year is not None else ""),
                     year=body.year, provider=provider,
                     sends_photo=provider == "gemini", consented_at=now, consent_version=CONSENT_VERSION,
                     request_id=body.request_id, created_at=now, updated_at=now,
                     deadline_at=now + timedelta(seconds=test_timeout(settings, config)),
                     model=settings.ai_model, aspect_ratio=print_ratio(width, height, body.output_format),
-                    image_size=crowd_portrait.IMAGE_SIZE if theme.id == crowd_portrait.THEME_ID else "2K", state=JobState.QUEUED, detail=translate("ai.status.queued"),
-                    is_test=session.is_test, test_config=config, prompt_version=crowd_portrait.PROMPT_VERSION if theme.id == crowd_portrait.THEME_ID else settings.ai_prompt_version)
+                    image_size="2K", state=JobState.QUEUED, detail=translate("ai.status.queued"),
+                    is_test=session.is_test, test_config=config, prompt_version=settings.ai_prompt_version)
         db.add(job)
         view = job_view(job)
     request.app.state.ai_wake.set()

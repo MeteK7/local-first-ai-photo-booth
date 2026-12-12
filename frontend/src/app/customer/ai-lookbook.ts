@@ -51,10 +51,7 @@ const themePortraits: Readonly<Partial<Record<string, { asset: string; width: nu
           <button type="button" class="theme-card" [attr.aria-label]="theme.names[i18n.locale()]"
                   [attr.aria-pressed]="themeId() === theme.id" [disabled]="locked() || busy()" (click)="themeChange.emit(theme.id)">
             <span class="theme-photo">
-              @if (theme.id === 'one-in-a-million' && !failedImages().has(theme.id)) {
-                <img src="/assets/ai-examples/one-in-a-million.png" class="crowd-example" alt="" (error)="imageFailed(theme.id)">
-              }
-              @else if (portrait(theme.id); as example) {
+              @if (portrait(theme.id); as example) {
                 <img [src]="'/assets/ai-examples/' + example.asset + '.webp'" class="theme-portrait"
                      [style.--portrait-proportions]="example.height / example.width" [style.--portrait-crown]="example.crown / example.height"
                      [class.red-carpet-portrait]="theme.id === 'red-carpet'" alt="" (error)="imageFailed(theme.id)">
@@ -67,7 +64,6 @@ const themePortraits: Readonly<Partial<Record<string, { asset: string; width: nu
           </button>
         }
       </div>
-      @if (themeId() === 'one-in-a-million') { <p class="crowd-theme-description">{{ i18n.text('ai.crowd.description') }} {{ i18n.text('ai.crowd.detailHint') }}</p> }
       @if (selectedTheme()?.year_selection; as range) {
         <section class="time-machine" aria-labelledby="time-machine-title">
           <div class="year-heading">
