@@ -57,10 +57,10 @@ def claim(sessions):
 def start_attempt(settings, sessions, job, calls_live=None):
     with sessions.begin() as db:
         current = db.get(AIJob, job.id, with_for_update=True)
+        quota_lock(db)
         now = datetime.now(UTC)
         if current.state != JobState.PROCESSING or not active_owner(db, job, now):
             raise AIFailure("canceled")
-        quota_lock(db)
         calls = db.scalar(select(func.count()).select_from(AIUsage).where(
             AIUsage.started_at >= usage_day(settings, now), AIUsage.is_test.is_(False))) or 0
         if not job.is_test and calls >= settings.ai_max_generations_per_day:

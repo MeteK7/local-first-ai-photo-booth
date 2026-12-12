@@ -113,6 +113,15 @@ class AIUsage(Base):
     is_test: Mapped[bool] = mapped_column(server_default="false")
 
 
+class DeveloperLiveQuotaReset(Base):
+    """An administrator's allowance reset; provider usage remains intact."""
+    __tablename__ = "developer_live_quota_resets"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    reset_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    admin_user_id: Mapped[UUID] = mapped_column(ForeignKey("admin_users.id"))
+
+
 class GenerateRequest(BaseModel):
     asset_id: UUID
     theme_id: str
@@ -158,12 +167,16 @@ def day_count(db, settings, now: datetime) -> int:
 
 
 def live_test_count(db, settings, now, *, reservations=False):
+    start = usage_day(settings, now)
+    reset_at = db.scalar(select(func.max(DeveloperLiveQuotaReset.reset_at)).where(
+        DeveloperLiveQuotaReset.reset_at >= start, DeveloperLiveQuotaReset.reset_at <= now))
     calls = db.scalar(select(func.count()).select_from(AIUsage).where(AIUsage.is_test,
-        AIUsage.provider == "gemini", AIUsage.started_at >= usage_day(settings, now))) or 0
+        AIUsage.provider == "gemini", AIUsage.started_at >= (reset_at or start))) or 0
     if reservations:
+        # A reset must not free slots already reserved by queued work.
         calls += db.scalar(select(func.count()).select_from(AIJob).where(AIJob.is_test,
             AIJob.test_config["mode"].astext == "live", AIJob.state == JobState.QUEUED,
-            AIJob.created_at >= usage_day(settings, now))) or 0
+            AIJob.created_at >= start)) or 0
     return calls
 
 

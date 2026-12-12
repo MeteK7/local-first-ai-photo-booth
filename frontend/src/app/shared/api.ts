@@ -417,6 +417,9 @@ export class Api {
   setDeveloper(enabled: boolean, real_printing?: boolean) {
     return firstValueFrom(this.http.put<DeveloperAdmin>('/api/admin/developer', { enabled, real_printing }));
   }
+  resetLiveTestQuota() {
+    return firstValueFrom(this.http.post<DeveloperAdmin>('/api/admin/developer/live-quota/reset', {}));
+  }
   testPhotoSources() { return firstValueFrom(this.http.get<TestPhotoSources>('/api/sessions/current/developer/photos')); }
   chooseTestPhoto(source: 'previous' | 'sample', id: string, requestId: string) {
     return firstValueFrom(this.http.post<Photo>('/api/sessions/current/developer/photos', {
@@ -435,7 +438,7 @@ export interface DeveloperStatus {
 }
 export interface DeveloperAdmin extends DeveloperStatus {
   active_session: boolean; real_printing: boolean; delay: number; outcome: string; allow_live: boolean;
-  live_daily_cap: number; replay_entries: number; samples_folder: string; prints_folder: string;
+  live_daily_cap: number; live_daily_remaining: number; replay_entries: number; samples_folder: string; prints_folder: string;
   replay_results: { id: string; theme: string; model: string; prompt_version: string }[];
 }
 export interface TestPhotoSources {
