@@ -12,7 +12,7 @@ const samples: readonly Sample[] = [
   { id: 'superhero', asset: 'entry-superhero', name: 'ai.entry.example.superhero', caption: 'welcome.gallery.caption.superhero' },
   { id: 'crowd-portrait', asset: 'crowd-portrait', name: 'welcome.gallery.name.crowd', caption: 'welcome.gallery.caption.crowd' },
   { id: 'limited-edition', asset: 'limited-edition-en', name: 'welcome.gallery.name.limited', caption: 'welcome.gallery.caption.limited' },
-  { id: 'red-carpet', asset: 'lookbook-red-carpet', name: 'ai.entry.example.red-carpet', caption: 'welcome.gallery.caption.redCarpet' },
+  { id: 'coffee-adventure', asset: 'coffee-adventure', name: 'welcome.gallery.name.coffeeAdventure', caption: 'welcome.gallery.caption.coffeeAdventure' },
   { id: 'tiny-world', asset: 'tiny-world', name: 'welcome.gallery.name.tinyWorld', caption: 'welcome.gallery.caption.tinyWorld' },
 ];
 const frontPose = 'translate(0px,0px) rotate(-2deg) scale(1)';
