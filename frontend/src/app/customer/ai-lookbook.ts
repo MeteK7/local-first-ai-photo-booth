@@ -14,6 +14,7 @@ const themePortraits: Readonly<Partial<Record<string, { asset: string; width: nu
   scientist: { asset: 'scientist', width: 994, height: 1242, crown: 29 },
   superhero: { asset: 'entry-superhero', width: 850, height: 1242, crown: 104 },
   'tiny-world': { asset: 'tiny-world', width: 414, height: 621, crown: 12 },
+  'coffee-adventure': { asset: 'coffee-adventure', width: 931, height: 1242, crown: 0 },
   'crowd-portrait': { asset: 'crowd-portrait', width: 1696, height: 2528, crown: 0 },
   'limited-edition': { asset: 'limited-edition-en', width: 1696, height: 2528, crown: 0,
     localizedAssets: { en: 'limited-edition-en', tr: 'limited-edition-tr' } },
@@ -60,13 +61,14 @@ const themePortraits: Readonly<Partial<Record<string, { asset: string; width: nu
                      [style.--portrait-proportions]="example.height / example.width" [style.--portrait-crown]="example.crown / example.height"
                      [class.red-carpet-portrait]="theme.id === 'red-carpet'"
                      [class.crowd-portrait-example]="theme.id === 'crowd-portrait'"
+                     [class.coffee-adventure-example]="theme.id === 'coffee-adventure'"
                      [class.collectible-example]="theme.id === 'limited-edition'" alt="" (error)="imageFailed(theme.id)">
               }
               @else if ((failedImages().get(theme.id) ?? 0) < 2) { <img [src]="theme.thumbnail" alt="" (error)="imageFailed(theme.id)"> }
               @else { <span class="sample-unavailable">{{ i18n.text('ai.entry.exampleUnavailable') }}</span> }
               @if (themeId() === theme.id) { <span class="theme-selected" aria-hidden="true">✓ {{ i18n.text('ai.lookbook.selected') }}</span> }
             </span>
-            <span class="theme-caption">{{ theme.names[i18n.locale()] }}<span aria-hidden="true">↗</span></span>
+            <span class="theme-caption">{{ theme.names[i18n.locale()] }}</span>
           </button>
         }
       </div>

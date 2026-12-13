@@ -38,10 +38,10 @@
 .theme-photo img.red-carpet-portrait { --zoom: 1.1; transform: scale(var(--zoom)); transform-origin: center top; }
 .theme-photo img.crowd-portrait-example { object-fit: contain; object-position: center; }
 .theme-photo img.collectible-example { object-fit: contain; object-position: center; }
+.theme-photo img.coffee-adventure-example { object-fit: contain; object-position: center; }
 .sample-unavailable { display: grid; place-content: center; block-size: 100%; padding: 24px; text-align: center; color: var(--muted); }
 .theme-selected { position: absolute; inset: 12px 12px auto auto; border-radius: 5px; padding: 7px 12px; background: var(--paper); color: #242a2e; font-size: 18px; }
-.theme-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 96px; min-block-size: 96px; padding: 16px 18px; font-size: 25px; line-height: 1.25; }
-.theme-caption > span { color: var(--muted); font-size: 22px; }
+.theme-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 auto; min-block-size: 96px; padding: 16px 18px; font-size: 25px; line-height: 1.25; overflow-wrap: anywhere; }
 .time-machine { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.6fr); align-items: center; gap: 28px; padding: 18px 24px; border: 1px solid #788591; border-radius: 12px; background: #202a35; }
 .year-heading { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 16px; }
 .year-heading label { font-size: 24px; }
@@ -101,7 +101,7 @@
   .ticket-link { margin-block-start: 2px; }
   .lookbook-themes { gap: 16px; grid-auto-rows: minmax(190px, 1fr); }
   .lookbook .theme-card { min-block-size: 190px; }
-  .theme-caption { font-size: 22px; flex-basis: 72px; min-block-size: 72px; padding: 8px 12px; }
+  .theme-caption { font-size: 20px; min-block-size: 72px; padding: 8px; }
   .theme-selected { inset: 8px 8px auto auto; padding: 6px 10px; }
   .creation-dock { gap: 20px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.45fr); }
   .selection-summary strong { font-size: 26px; }

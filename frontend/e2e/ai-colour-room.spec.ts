@@ -72,6 +72,41 @@ async function mockBooth(page: Page, holdPreview = false, catalogOptions: Record
 
 for (const screen of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 1080, height: 1920 }]) {
   for (const language of ['en', 'tr']) {
+    test(`Coffee Cup Adventure nine-theme Lookbook at ${screen.width}x${screen.height} ${language}`, async ({ page }, testInfo) => {
+      const themes = [
+        ['time-machine', 'Time Machine', 'Zaman Makinesi'], ['astronaut', 'Astronaut', 'Astronot'],
+        ['scientist', 'Scientist', 'Bilim insanı'], ['red-carpet', 'Red-carpet look', 'Kırmızı halı'],
+        ['superhero', 'Superhero', 'Süper kahraman'], ['tiny-world', 'Giant in a tiny world', 'Minik dünyada dev'],
+        ['coffee-adventure', 'Coffee Cup Adventure', 'Kahve Fincanı Macerası'],
+        ['crowd-portrait', 'Crowd Portrait', 'Kalabalıktan Portre'], ['limited-edition', 'Limited Edition', 'Sınırlı Üretim'],
+      ].map(([id, en, tr]) => ({ id, names: { en, tr }, thumbnail: '/api/mock-theme.svg' }));
+      const booth = await mockBooth(page, false, { themes });
+      await page.setViewportSize(screen); await page.goto('/session'); await chooseAI(page);
+      if (language === 'tr') await page.getByRole('button', { name: 'Türkçe', exact: true }).click();
+      await expect(page.locator('.theme-card')).toHaveCount(9);
+      const card = page.getByRole('button', { name: language === 'en' ? 'Coffee Cup Adventure' : 'Kahve Fincanı Macerası', exact: true });
+      await card.click(); await expect(card).toHaveAttribute('aria-pressed', 'true');
+      const image = card.locator('img');
+      await expect(image).toHaveAttribute('src', '/assets/ai-examples/coffee-adventure.webp');
+      await expect.poll(() => image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await expect(image).toHaveCSS('object-fit', 'contain');
+      expect(await page.locator('.theme-caption').evaluateAll(captions =>
+        captions.every(caption => caption.scrollHeight <= caption.clientHeight && caption.scrollWidth <= caption.clientWidth))).toBe(true);
+      await expect(page.locator('.create-action')).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(screen.width);
+      expect(booth.generations).toHaveLength(0);
+      await page.screenshot({ path: testInfo.outputPath('coffee-adventure-lookbook.png'), fullPage: true });
+      await page.locator('.format-field select').selectOption('2:3');
+      await page.locator('.create-action').click();
+      await expect.poll(() => booth.generations.length).toBe(1);
+      expect(booth.generations[0]).toMatchObject({ theme_id: 'coffee-adventure', locale: language, output_format: '2:3' });
+      expect(booth.unexpected).toEqual([]);
+    });
+  }
+}
+
+for (const screen of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 1080, height: 1920 }]) {
+  for (const language of ['en', 'tr']) {
     test(`Limited Edition eight-theme Lookbook at ${screen.width}x${screen.height} ${language}`, async ({ page }, testInfo) => {
       const ids = ['time-machine', 'astronaut', 'scientist', 'red-carpet', 'superhero', 'tiny-world', 'crowd-portrait', 'limited-edition'];
       const booth = await mockBooth(page, false, { themes: ids.map(id => ({ id,

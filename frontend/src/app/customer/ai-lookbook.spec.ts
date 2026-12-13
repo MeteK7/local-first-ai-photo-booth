@@ -25,6 +25,29 @@ async function setup() {
 describe('Lookbook presentation', () => {
   mockModalDialogs();
 
+  it('selects Coffee Cup Adventure with bilingual names, a complete scene and thumbnail fallback', async () => {
+    const { fixture, component } = await setup();
+    fixture.componentRef.setInput('catalog', { ...catalog, themes: [...catalog.themes,
+      { id: 'coffee-adventure', names: { en: 'Coffee Cup Adventure', tr: 'Kahve Fincanı Macerası' },
+        thumbnail: '/coffee-adventure.svg' },
+    ] });
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('[aria-label="Coffee Cup Adventure"]') as HTMLButtonElement;
+    expect(fixture.nativeElement.querySelectorAll('.theme-card')).toHaveLength(3);
+    expect(card.querySelector('img')!.classList.contains('coffee-adventure-example')).toBe(true);
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/coffee-adventure.webp');
+    const selected = vi.fn(); component.themeChange.subscribe(selected); card.click();
+    expect(selected).toHaveBeenCalledWith('coffee-adventure');
+    fixture.componentRef.setInput('themeId', 'coffee-adventure');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(card.getAttribute('aria-label')).toBe('Kahve Fincanı Macerası');
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    expect(fixture.nativeElement.querySelector('input[type=range]')).toBeNull();
+    card.querySelector('img')!.dispatchEvent(new Event('error')); fixture.detectChanges();
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/coffee-adventure.svg');
+    fixture.destroy();
+  });
+
   it('localizes the Limited Edition card and its complete packaging preview', async () => {
     const { fixture, component } = await setup();
     fixture.componentRef.setInput('catalog', { ...catalog, themes: [{ id: 'limited-edition',

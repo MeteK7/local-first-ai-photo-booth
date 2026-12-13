@@ -237,6 +237,27 @@ describe('AI photography additional path', () => {
     });
   }
 
+  it('queues Coffee Cup Adventure through the existing consent and photo workflow', async () => {
+    const { fixture, http, component } = await setup({ ...catalog, themes: [...catalog.themes,
+      { id: 'coffee-adventure', names: { en: 'Coffee Cup Adventure', tr: 'Kahve Fincanı Macerası' },
+        thumbnail: '/coffee-adventure.svg' },
+    ] });
+    TestBed.inject(I18n).select('tr');
+    component.open(); component.consented.set(true); component.continue();
+    component.themeId.set('coffee-adventure'); component.format.set('2:3');
+    expect(component.canGenerate()).toBe(true);
+    const pending = component.generate();
+    const generation = http.expectOne(`${base}/ai`);
+    expect(generation.request.body).toMatchObject({ asset_id: photo.id, theme_id: 'coffee-adventure',
+      locale: 'tr', output_format: '2:3', consent: true, consent_provider: 'mock', consent_version: 'current-notice' });
+    expect(generation.request.body.year).toBeUndefined();
+    generation.flush({ id: 'coffee-job', kind: 'effect', state: 'queued', theme_id: 'coffee-adventure',
+      provider: 'mock', messages: [], aspect_ratio: '2:3', deadline_at: new Date(Date.now() + 120000).toISOString() });
+    await pending;
+    expect(component.pending()).toBe(true);
+    http.verify(); fixture.destroy();
+  });
+
   it('sends the selected application language for Limited Edition packaging', async () => {
     const { fixture, http, component } = await setup();
     component.catalog.set({ ...catalog, themes: [{ id: 'limited-edition',
