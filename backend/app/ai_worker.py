@@ -11,7 +11,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.ai_photos import AIJob, AIUsage, CONSENT_VERSION, JobState, PROVIDERS, live_test_count, quota_lock, usage_day
-from app.ai_providers import AIFailure, make_provider, print_image, upload_copy
+from app.ai_providers import AIFailure, load_reference, make_provider, native_image, print_image, upload_copy
+from app.ai_theme_prompts import MATERIAL_THEMES, NATIVE_DELIVERY_THEMES
 from app.i18n import translate
 from app.media import jpeg_dimensions, save_jpeg
 from app.photos import OriginalPhoto, stored_asset_path
@@ -56,10 +57,10 @@ def claim(sessions):
 def start_attempt(settings, sessions, job, calls_live=None):
     with sessions.begin() as db:
         current = db.get(AIJob, job.id, with_for_update=True)
+        quota_lock(db)
         now = datetime.now(UTC)
         if current.state != JobState.PROCESSING or not active_owner(db, job, now):
             raise AIFailure("canceled")
-        quota_lock(db)
         calls = db.scalar(select(func.count()).select_from(AIUsage).where(
             AIUsage.started_at >= usage_day(settings, now), AIUsage.is_test.is_(False))) or 0
         if not job.is_test and calls >= settings.ai_max_generations_per_day:
@@ -82,12 +83,18 @@ def finish_attempt(sessions, usage_id, outcome, result=None):
 
 async def process(settings, sessions, job):
     code, jpeg, diagnostic, http_status = None, None, None, None
+    print_jpeg = None
     try:
         with sessions() as db:
             path = stored_asset_path(settings.data_root, "originals", job.original_id, db=db)
         if path.stat().st_size > 32 * 1024 * 1024:
             raise AIFailure()
         photo = await asyncio.to_thread(upload_copy, path.read_bytes(), settings.ai_input_max_edge)
+        inputs = {}
+        if job.reference_sha256:
+            inputs["reference_images"] = (await asyncio.to_thread(load_reference, job.reference_sha256),)
+        if job.template_id in MATERIAL_THEMES:
+            inputs["complete_prompt"] = True
         if job.is_test:
             from app.developer_providers import test_provider
             provider = await asyncio.to_thread(test_provider, settings, job, photo)
@@ -102,7 +109,8 @@ async def process(settings, sessions, job):
             usage_id = start_attempt(settings, sessions, job, getattr(provider, "calls_live", None))
             try:
                 result = await asyncio.wait_for(provider.generate(
-                    photo, job.prompt, job.aspect_ratio, job.model, job.image_size, remaining), timeout=remaining)
+                    photo, job.prompt, job.aspect_ratio, job.model, job.image_size, remaining,
+                    **inputs), timeout=remaining)
             except asyncio.CancelledError:
                 finish_attempt(sessions, usage_id, "unknown")
                 raise
@@ -116,7 +124,11 @@ async def process(settings, sessions, job):
                 await asyncio.sleep(min(2 ** attempt, max(0, remaining / 10)))
             else:
                 finish_attempt(sessions, usage_id, "completed", result)
-                jpeg = await asyncio.to_thread(print_image, result.image, job.aspect_ratio)
+                if job.template_id in NATIVE_DELIVERY_THEMES:
+                    jpeg = await asyncio.to_thread(native_image, result.image, job.aspect_ratio)
+                    print_jpeg = await asyncio.to_thread(print_image, jpeg, job.aspect_ratio)
+                else:
+                    jpeg = await asyncio.to_thread(print_image, result.image, job.aspect_ratio)
                 break
     except asyncio.CancelledError:
         code = "interrupted"
@@ -141,6 +153,8 @@ async def process(settings, sessions, job):
                     fail(current, "timeout")
                 elif jpeg:
                     try:
+                        if print_jpeg is not None:
+                            save_jpeg(settings.data_root, "ai-print", job.id, print_jpeg)
                         save_jpeg(settings.data_root, "ai-generated", job.id, jpeg)
                         current.width, current.height = jpeg_dimensions(jpeg)
                         current.byte_size = len(jpeg)

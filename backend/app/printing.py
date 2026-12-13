@@ -25,7 +25,7 @@ from app.media import save_jpeg
 from app.multi_photo import StripLayout
 from app.photos import Filmstrip, require_session, stored_asset_path, stored_file
 from app.printer_settings import printer_command, read_selection, selection_arguments
-from app.results import RESULT_AREAS, PhotoResultKind, require_owned_result
+from app.results import RESULT_AREAS, PhotoResultKind, print_result_area, require_owned_result
 
 router = APIRouter(prefix="/api/sessions/current/photos/print-jobs", tags=["printing"])
 log = logging.getLogger("uvicorn.error")
@@ -242,7 +242,7 @@ def process_print_queue(settings: Settings, sessions, runtime=None) -> None:
             kind, asset = "original", job.original_id
         try:
             with sessions() as db:
-                source = stored_asset_path(settings.data_root, RESULT_AREAS[kind], asset, db=db)
+                source = stored_asset_path(settings.data_root, print_result_area(db, kind, asset), asset, db=db)
             save_jpeg(settings.data_root, "test-prints", job.id, source.read_bytes())
             result = SpoolResult(PrintState.SENT, "Test print saved to a local JPEG file.")
         except (OSError, ValueError):
@@ -262,7 +262,7 @@ def process_print_queue(settings: Settings, sessions, runtime=None) -> None:
             kind, asset = "original", job.original_id
         try:
             with sessions() as db:
-                image = stored_asset_path(settings.data_root, RESULT_AREAS[kind], asset, db=db)
+                image = stored_asset_path(settings.data_root, print_result_area(db, kind, asset), asset, db=db)
             if not image.is_file():
                 raise FileNotFoundError
         except (OSError, ValueError):

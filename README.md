@@ -106,7 +106,9 @@ The default limit is **3 total generation requests per session** (first result p
 
 We request **2K**, the smallest supported tier that exceeds the booth's **1800 × 1200** or **1200 × 1800** print dimensions at 300 dpi. The API receives the matching **3:2** or **2:3** ratio (EXIF-aware orientation by default, or the customer's explicit choice). The returned image is center-cropped proportionally to exact print pixels, never stretched; undersized responses are rejected. A metadata-free upload copy has a maximum **2048-pixel long edge**, JPEG quality 90, to retain face detail while reducing Nikon input size. Existing frames could sensibly overlay an AI result with a matching orientation, but some would obscure faces or duplicate an AI background; they are **not applied to AI results**.
 
-Themes are database configuration with English/Turkish names, a prompt, a local SVG thumbnail and an enabled flag. Six themes are seeded: superhero, scientist, astronaut, red-carpet look, Giant in a tiny world and Time Machine. Update them with `python -m app.manage set-ai-template ID --name 'English name' --name-tr 'Türkçe ad' --prompt-file prompt.txt --thumbnail scientist.svg --enabled` from `backend`, or use `--disabled`. New theme IDs need all four fields. Every provider request adds identity-preserving instructions and prohibits imitation of other real or famous people. View counts with `python -m app.manage ai-usage --days 1`.
+Themes are database configuration with English/Turkish names, a prompt, a local SVG thumbnail and an enabled flag. Nine themes are seeded: superhero, scientist, astronaut, red-carpet look, Giant in a tiny world, Time Machine, Crowd Portrait, Limited Edition and Coffee Cup Adventure. Update them with `python -m app.manage set-ai-template ID --name 'English name' --name-tr 'Türkçe ad' --prompt-file prompt.txt --thumbnail scientist.svg --enabled` from `backend`, or use `--disabled`. New theme IDs need all four fields. Every provider request adds identity-preserving instructions and prohibits imitation of other real or famous people. View counts with `python -m app.manage ai-usage --days 1`.
+
+**Coffee Cup Adventure / Kahve Fincanı Macerası** (`coffee-adventure`) miniaturizes every person in the selected photo into a warm, photorealistic cafe scene centered on a giant coffee cup. The prompt preserves identities, clothing and natural human proportions while allowing varied poses, cup designs, viewpoints and oversized cafe objects. Groups remain together in one scene. The existing coffee sample illustrates the Lookbook card; generation uses the customer's photo without a fixed composition reference. This independent theme uses the standard consent, generation, quota and print workflow. With the booth stopped, apply migration `20261213_26` using `.\.venv\Scripts\python.exe -m alembic -c .\backend\alembic.ini upgrade head`, rebuild the frontend, then restart.
 
 The consent notice discloses processing outside Türkiye and [Google's 55-day abuse-monitoring retention](https://aistudio.google.com/docs/usage-policies). Requests are stateless and contain no conversation history or stored Interactions; this does not remove Google's abuse-monitoring retention. Use a paid project: [Google's terms](https://aistudio.google.com/docs/terms) say unpaid services must not receive personal information. Local originals and results follow the existing operator-managed retention: finishing a session does not delete files. See `docs/testing/ai-photography.md` for setup and verification.
 
@@ -120,6 +122,20 @@ npm --prefix .\frontend run build
 ```
 
 The API accepts an integer `year` only for `theme_id: "time-machine"`; it is required for that theme. Each job saves the year and the complete photographic instructions, so provider retries and developer replay retain the same era.
+
+### Crowd Portrait
+
+Crowd Portrait is an independent theme that recreates all subjects using individual people on pale open ground. Apply migrations through `20261212_22`; the theme is enabled on new installations following the completed visual review. See [Crowd Portrait verification](docs/testing/crowd-portrait.md) for the results and enable/disable commands. Its isolated identity wording requires apparent skin and facial detail to consist entirely of people. Reference-assisted jobs snapshot the bundled style reference separately from the customer's original.
+
+Crowd Portrait keeps the provider's native image dimensions for preview, direct download and both QR delivery modes. A separate 300 dpi JPEG supplies the existing 1200 × 1800 or 1800 × 1200 print path. Existing themes and saved results retain their output handling.
+
+### Limited Edition
+
+**Limited Edition / Sınırlı Üretim** turns each subject into a sculpted miniature collectible in premium original blister packaging, with separate accessory compartments. It uses the normal AI consent, queue, provider, saved-result and delivery workflow. Packaging typography follows the application language at generation time: **LIMITED EDITION / 1 OF 1** or **SINIRLI ÜRETİM / 1/1**. Switching language later does not alter a saved image.
+
+Migration `20261212_23` adds the enabled theme and a saved job language after the completed visual recheck. See [Limited Edition verification](docs/testing/limited-edition.md) for the prompt, findings and deployment status. Digital images retain native dimensions; standard-size print files use the existing print path.
+
+Apply through `20261212_24` for edge-to-edge Limited Edition framing: the package fills the canvas, with background only at its rounded corners. Printer margins remain controlled by the existing printer settings.
 
 ## Developer test mode
 
@@ -149,6 +165,8 @@ PHOTOBOOTH_DEVELOPER_REPLAY_ALLOW_LIVE=0
 - `simulate` uses the existing Mock provider with a 0–120 second delay (default 5). Outcomes are `success`, `failure`, `refusal` and `timeout`. Success returns the existing labelled sample image; it does not edit the selected face. Timeout waits until the displayed maximum wait. No network probe or API request is made.
 - `replay` uses an explicitly saved real result. The selected upload photo, theme, model, full prompt, `PHOTOBOOTH_AI_PROMPT_VERSION` (default `1`), aspect ratio and output size must all match. A miss fails clearly. Keep `PHOTOBOOTH_DEVELOPER_REPLAY_ALLOW_LIVE=0` for credit-free testing. Setting it to `1` explicitly permits a Gemini call on a miss, subject to consent and the separate live test cap.
 - `live` uses the configured Gemini key and model and can spend credits. Actual calls, including retries and replay fallbacks, share the separate test cap (default 10 per day in the configured AI timezone). Simulations and replay hits still work when that cap is exhausted. Customer AI caps and usage statistics exclude test data.
+
+In **Administration → Developer test mode**, **Reset daily live test-call allowance** restores the live test allowance immediately, including during an idle test session. The remaining count is shown next to the button. Queued live tests still reserve slots. Every reset records its time and administrator in the database; usage history, photos and customer limits are preserved. Resets survive restarts and apply only until the next midnight in `PHOTOBOOTH_AI_TIMEZONE`. Further live calls can spend Gemini credits. Apply migration `20261212_25` with the booth stopped, rebuild the frontend, then restart to enable this control.
 
 The sample picker reuses the bundled portrait, a landscape presentation of that portrait, and the existing group sample. Add your own JPEG, PNG or WebP files directly to `data/developer-samples` (create the folder if needed), or set `PHOTOBOOTH_DEVELOPER_SAMPLES_DIR` to an absolute local folder. Reopen Single Photo to refresh the list. Imported images are limited to 32 MB / 50 megapixels. **Previous capture** lists up to 30 recent saved originals whose files still exist, within `PHOTOBOOTH_DEVELOPER_PREVIOUS_HOURS` (default 24). This eligibility window does not delete files or change customer retention; local originals currently remain until the operator removes them.
 
