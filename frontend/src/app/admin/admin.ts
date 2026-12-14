@@ -8,10 +8,11 @@ import { PrinterSettings } from './printer-settings';
 import { QRDownloads } from './qr-downloads';
 import { KioskControls } from './kiosk-controls';
 import { KioskState } from '../shared/kiosk-state';
+import { RecentSessions } from './recent-sessions';
 
 @Component({
   selector: 'app-admin',
-  imports: [DeveloperSettings, CameraSettings, PrinterSettings, QRDownloads, KioskControls],
+  imports: [DeveloperSettings, CameraSettings, PrinterSettings, QRDownloads, KioskControls, RecentSessions],
   template: `
     <section class="panel">
       <div class="section-header"><h1>{{ i18n.text('common.admin') }}</h1>
@@ -30,17 +31,7 @@ import { KioskState } from '../shared/kiosk-state';
         @defer (on immediate) { <app-printer-settings /> }
         @defer (on immediate) { <app-qr-downloads /> }
         @defer (on immediate) { <app-developer-settings /> }
-        <h2>{{ i18n.text('admin.recent') }}</h2>
-        @if (data.sessions.length) {
-          <div class="table-wrap"><table>
-            <thead><tr><th scope="col">{{ i18n.text('admin.started') }}</th><th scope="col">{{ i18n.text('admin.status') }}</th><th scope="col">{{ i18n.text('admin.sessionId') }}</th></tr></thead>
-            <tbody>
-              @for (session of data.sessions; track session.id) {
-                <tr><td>{{ i18n.date(session.started_at, 'medium') }}</td><td>{{ i18n.text('admin.state.' + displayState(session)) }}</td><td><code>{{ session.id }}</code></td></tr>
-              }
-            </tbody>
-          </table></div>
-        } @else { <p>{{ i18n.text('admin.noSessions') }}</p> }
+        <app-recent-sessions />
       } @else {
         <p>{{ i18n.text('kiosk.authenticate') }}</p>
       }
@@ -83,8 +74,4 @@ export class Admin implements OnInit {
     }
   }
 
-  displayState(session: Overview['sessions'][number]): string {
-    return session.state === 'active' && Date.parse(session.expires_at) <= Date.now()
-      ? 'expired' : session.state;
-  }
 }

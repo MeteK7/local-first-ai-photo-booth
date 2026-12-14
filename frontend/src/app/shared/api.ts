@@ -314,15 +314,18 @@ export class Api {
 
   start(experience: Experience, multiPhotoPlan?: CapturePlan) {
     return firstValueFrom(this.http.post<Session>('/api/sessions', {
-      experience, multi_photo_plan: multiPhotoPlan,
+      experience, multi_photo_plan: multiPhotoPlan, locale: this.i18n.locale(),
     }));
   }
   multiPhotoCatalog() {
     return firstValueFrom(this.http.get<MultiPhotoCatalog>('/api/sessions/multi-photo-studio'));
   }
   current() { return firstValueFrom(this.http.get<Session | null>('/api/sessions/current')); }
-  finish(state: 'completed' | 'canceled') {
-    return firstValueFrom(this.http.post<Session>('/api/sessions/current/finish', { state }));
+  finish(state: 'completed' | 'canceled', finalImage?: { id: string; kind: PhotoResultKind } | null) {
+    return firstValueFrom(this.http.post<Session>('/api/sessions/current/finish', {
+      state, locale: this.i18n.locale(),
+      ...(finalImage ? { final_asset_id: finalImage.id, final_asset_kind: finalImage.kind } : {}),
+    }));
   }
   camera() { return firstValueFrom(this.http.get<CameraStatus>('/api/camera/status')); }
   cameraSettings() { return firstValueFrom(this.http.get<CameraStatus>('/api/admin/camera/settings')); }

@@ -15,6 +15,7 @@ from starlette.staticfiles import StaticFiles
 
 from app.admin import LoginThrottle
 from app.admin import router as admin_router
+from app.admin_sessions import router as admin_sessions_router
 from app.ai_photos import router as legacy_effect_router
 from app.ai_worker import ai_worker
 from app.camera import CameraFailure, CameraStatus
@@ -39,7 +40,7 @@ log = logging.getLogger("uvicorn.error")
 LOCAL_ORIGINS = {
     f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (4200, 8000)
 }
-SCHEMA_REVISION = "20261213_26"
+SCHEMA_REVISION = "20261214_29"
 
 
 def error_response(status: int, detail: str, messages: list[UiMessage] | None = None,
@@ -168,6 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(creative_router)
     app.include_router(legacy_effect_router)
     app.include_router(admin_router)
+    app.include_router(admin_sessions_router)
     app.include_router(kiosk_router)
     app.include_router(developer_router)
     index = settings.frontend_dir / "index.html"

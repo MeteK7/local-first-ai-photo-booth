@@ -27,7 +27,8 @@ from app.limited_edition import THEME_ID as LIMITED_THEME, framing_prompt, packa
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
 CONSENT_VERSION = "gemini-photo-v1-2026-11"
 PROVIDERS = ("gemini", "mock")
-THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world", "coffee-adventure", CROWD_THEME, LIMITED_THEME)
+THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world", "coffee-adventure", CROWD_THEME, LIMITED_THEME,
+               "internet-cafe-2005")
 
 
 class JobState(StrEnum):
@@ -64,6 +65,7 @@ class AIJob(Base):
             name="ai_job_result",
         ),
         Index("ix_ai_jobs_provider_state_updated_at", "provider", "state", "updated_at"),
+        Index("ix_ai_jobs_original_created", "original_id", "created_at"),
         CheckConstraint("year IS NULL OR (template_id = 'time-machine' AND year >= 1920)",
                         name="ai_job_year"),
     )

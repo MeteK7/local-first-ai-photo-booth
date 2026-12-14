@@ -219,6 +219,12 @@ def compose_filmstrip(request: Request, body: ComposeRequest | None = None,
 @router.post("", status_code=201, response_model=PhotoView)
 def capture(body: CaptureRequest, request: Request, response: Response,
             booth_customer: str | None = Cookie(default=None)):
+    from app.session_operations import observe_operation
+    with observe_operation(request, booth_customer, "photography"):
+        return capture_photo(body, request, response, booth_customer)
+
+
+def capture_photo(body, request, response, booth_customer):
     # Prevent concurrently finishing this session or repeating the same shutter request.
     with request.app.state.db.begin() as db:
         session = require_session(db, booth_customer, lock=True)
@@ -305,15 +311,19 @@ def require_result(db, session_id: UUID, asset_id: UUID, kind: ResultKind) -> UU
     return asset
 
 
-def owned_photo(request: Request, token: str | None, photo_id: UUID) -> Path:
-    with request.app.state.db() as db:
+def owned_photo(request: Request, token: str | None, photo_id: UUID, *, final=False) -> Path:
+    with request.app.state.db.begin() as db:
         session = require_session(db, token)
         photo = db.scalar(select(OriginalPhoto.id).where(
             OriginalPhoto.id == photo_id, OriginalPhoto.session_id == session.id,
         ))
         if photo is None:
             raise HTTPException(404, "Photo not found.")
-        return stored_file(request, "originals", photo_id, db=db)
+        path = stored_file(request, "originals", photo_id, db=db)
+        if final:
+            from app.session_operations import remember_final_image
+            remember_final_image(db, session.id, "original", photo_id)
+        return path
 
 
 def owned_filmstrip(request: Request, token: str | None, strip_id: UUID) -> tuple[Path, str]:
@@ -345,7 +355,7 @@ def preview(photo_id: UUID, request: Request, booth_customer: str | None = Cooki
 
 @router.get("/{photo_id}/download")
 def download(photo_id: UUID, request: Request, booth_customer: str | None = Cookie(default=None)):
-    return FileResponse(owned_photo(request, booth_customer, photo_id), media_type="image/jpeg",
+    return FileResponse(owned_photo(request, booth_customer, photo_id, final=True), media_type="image/jpeg",
                         filename="photo-booth.jpg")
 
 

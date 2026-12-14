@@ -100,6 +100,7 @@
   .customer-ticket small { font-size: 18px; margin-block-end: 2px; }
   .ticket-link { margin-block-start: 2px; }
   .lookbook-themes { gap: 16px; grid-auto-rows: minmax(190px, 1fr); }
+  .lookbook-themes:has(> .theme-card:nth-child(10)) { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
   .lookbook .theme-card { min-block-size: 190px; }
   .theme-caption { font-size: 20px; min-block-size: 72px; padding: 8px; }
   .theme-selected { inset: 8px 8px auto auto; padding: 6px 10px; }
@@ -125,6 +126,10 @@
   .format-field { grid-column: 1; grid-row: 2; }
   .create-field { grid-column: 2; grid-row: 2; }
   .time-machine { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (min-width: 1000px) and (max-aspect-ratio: 1 / 1) {
+  .lookbook-themes:has(> .theme-card:nth-child(10)) { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(290px, 1fr); }
+  .lookbook-themes:has(> .theme-card:nth-child(10)) > .theme-card { min-block-size: 290px; }
 }
 @media (max-width: 700px) {
   .lookbook { block-size: auto; display: flex; flex-direction: column; gap: 24px; }
