@@ -124,6 +124,12 @@ def print_status(asset_id: UUID, kind: PhotoResultKind, request: Request,
 @router.post("", response_model=PrintView, status_code=202)
 def request_print(body: PrintRequest, request: Request, response: Response,
                   booth_customer: str | None = Cookie(default=None)):
+    from app.session_operations import observe_operation
+    with observe_operation(request, booth_customer, "printing"):
+        return create_print_order(body, request, response, booth_customer)
+
+
+def create_print_order(body, request, response, booth_customer):
     settings = request.app.state.settings
     with request.app.state.db.begin() as db:
         session = require_session(db, booth_customer, lock=True)
@@ -161,6 +167,8 @@ def request_print(body: PrintRequest, request: Request, response: Response,
         job.is_test = session.is_test
         job.test_boot_id = (session.test_config or {}).get("boot_id")
         job.state, job.detail, job.updated_at = PrintState.QUEUED, QUEUED_DETAIL, now
+        from app.session_operations import remember_final_image
+        remember_final_image(db, session.id, body.kind, asset)
         return job
 
 

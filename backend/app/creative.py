@@ -286,11 +286,15 @@ def require_creative_result(db, session_id: UUID, result_id: UUID) -> UUID:
     return result_id
 
 
-def completed_file(result_id: UUID, request: Request, token: str | None):
-    with request.app.state.db() as db:
+def completed_file(result_id: UUID, request: Request, token: str | None, *, final=False):
+    with request.app.state.db.begin() as db:
         session = studio_session(db, token)
         require_creative_result(db, session.id, result_id)
-    return stored_file(request, "processed", result_id)
+        path = stored_file(request, "processed", result_id)
+        if final:
+            from app.session_operations import remember_final_image
+            remember_final_image(db, session.id, "creative", result_id)
+        return path
 
 
 @router.get("/{result_id}/preview")
@@ -300,7 +304,7 @@ def preview(result_id: UUID, request: Request, booth_customer: str | None = Cook
 
 @router.get("/{result_id}/download")
 def download(result_id: UUID, request: Request, booth_customer: str | None = Cookie(default=None)):
-    return FileResponse(completed_file(result_id, request, booth_customer), media_type="image/jpeg",
+    return FileResponse(completed_file(result_id, request, booth_customer, final=True), media_type="image/jpeg",
                         filename="creative-studio.jpg")
 
 

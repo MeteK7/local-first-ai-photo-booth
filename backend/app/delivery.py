@@ -139,6 +139,9 @@ class CloudDelivery:
             if session.is_test and not self.service.allow_test_uploads:
                 raise LocalizedError(409, "qr.testDisabled")
         link = self.service.prepare_cloud(session_id, kind, asset_id, path)
+        from app.session_operations import remember_final_image
+        with self.service.sessions.begin() as db:
+            remember_final_image(db, session_id, kind, asset_id)
         return PhoneLink(url=link, qr_image=qr_image(link), expires_at=None, provider=self.service.storage.name)
 
 

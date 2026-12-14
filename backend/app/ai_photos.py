@@ -64,6 +64,7 @@ class AIJob(Base):
             name="ai_job_result",
         ),
         Index("ix_ai_jobs_provider_state_updated_at", "provider", "state", "updated_at"),
+        Index("ix_ai_jobs_original_created", "original_id", "created_at"),
         CheckConstraint("year IS NULL OR (template_id = 'time-machine' AND year >= 1920)",
                         name="ai_job_year"),
     )

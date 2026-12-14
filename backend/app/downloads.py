@@ -96,7 +96,10 @@ def create_phone_link(body: LinkRequest, request: Request, booth_customer: str |
     if mode == "google-drive" and not body.drive_consent:
         from app.i18n import LocalizedError
         raise LocalizedError(422, "qr.consentRequired")
-    return service.providers[mode].prepare(request, booth_customer, body.kind, body.asset_id)
+    from app.session_operations import observe_operation
+    operations = ("qr", "cloud") if mode == "google-drive" else ("qr",)
+    with observe_operation(request, booth_customer, *operations):
+        return service.providers[mode].prepare(request, booth_customer, body.kind, body.asset_id)
 
 
 class LocalNetworkDelivery:
@@ -122,6 +125,8 @@ def local_phone_link(body: LinkRequest, request: Request, booth_customer: str | 
                             filmstrip_id=asset if body.kind == "filmstrip" else None,
                             effect_id=asset if body.kind == "effect" else None,
                             creative_id=asset if body.kind == "creative" else None))
+        from app.session_operations import remember_final_image
+        remember_final_image(db, session.id, body.kind, asset)
         return PhoneLink(url=url, qr_image=qr_image(url), expires_at=expires_at)
 
 

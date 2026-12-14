@@ -371,7 +371,10 @@ export class SessionPage implements OnInit, OnDestroy {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const result = await this.api.finish(state);
+      const finalImage = this.isFilmstrip()
+        ? (this.photo() ? { id: this.photo()!.id, kind: 'filmstrip' as const } : null)
+        : this.studio()?.finalImage();
+      const result = await this.api.finish(state, state === 'completed' ? finalImage : null);
       this.active.set(null);
       if (result.cloud_deletion_pending) { this.cancellationPending.set(true); return; }
       await this.router.navigateByUrl('/');

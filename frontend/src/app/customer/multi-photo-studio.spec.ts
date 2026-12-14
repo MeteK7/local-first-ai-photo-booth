@@ -180,7 +180,7 @@ describe('Multi-photo New Year frames', () => {
     expect(element.textContent).toContain('4 fotoğraf');
     element.querySelector<HTMLButtonElement>('.multi-photo-actions button')!.click();
     const request = http.expectOne('/api/sessions');
-    expect(request.request.body).toEqual({ experience: 'filmstrip', multi_photo_plan: selected.default_plan });
+    expect(request.request.body).toEqual({ experience: 'filmstrip', multi_photo_plan: selected.default_plan, locale: 'tr' });
     request.flush({});
     await fixture.whenStable();
     TestBed.inject(I18n).select('en');
@@ -219,7 +219,7 @@ describe('Mixed multi-photo catalog', () => {
     expect(element.querySelector('.multi-photo-caption h2')?.textContent).toBe('Çizgi Roman Kahramanları');
     element.querySelector<HTMLButtonElement>('.multi-photo-actions button')!.click();
     const request=http.expectOne('/api/sessions');
-    expect(request.request.body).toEqual({experience:'filmstrip',multi_photo_plan:plan});request.flush({});
-    await fixture.whenStable();http.verify();fixture.destroy();
+    expect(request.request.body).toEqual({experience:'filmstrip',multi_photo_plan:plan,locale:'tr'});request.flush({});
+    await fixture.whenStable();http.verify();TestBed.inject(I18n).select('en');fixture.destroy();
   });
 });
