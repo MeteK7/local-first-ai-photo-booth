@@ -40,7 +40,7 @@ log = logging.getLogger("uvicorn.error")
 LOCAL_ORIGINS = {
     f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (4200, 8000)
 }
-SCHEMA_REVISION = "20261213_28"
+SCHEMA_REVISION = "20261214_29"
 
 
 def error_response(status: int, detail: str, messages: list[UiMessage] | None = None,

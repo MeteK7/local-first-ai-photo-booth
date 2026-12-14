@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="600" viewBox="0 0 480 600" fill="none">
+  <rect width="480" height="600" fill="#6b786e"/>
+  <path d="M0 0h480v190H0z" fill="#b8b9a3"/>
+  <rect x="126" y="30" width="228" height="13" rx="4" fill="#ece6c9"/>
+  <path d="M0 410h480v190H0z" fill="#454e49"/>
+  <path d="M0 434h480M0 503h480M0 572h480M90 410 55 600m150-190-12 190m107-190 13 190m107-190 35 190" stroke="#677069" stroke-width="2"/>
+  <circle cx="407" cy="107" r="30" fill="#e2ddc7" stroke="#51594f" stroke-width="5"/>
+  <path d="M407 86v21l14 9" stroke="#51594f" stroke-width="4" stroke-linecap="round"/>
+  <!-- Three independently used CRT workstations, with wired peripherals. -->
+  <path d="M-20 254h218v18H-20z" fill="#ac885d"/>
+  <path d="M13 272v120m165-120v98" stroke="#403e36" stroke-width="9"/>
+  <path d="M13 144h109l18 15v81H13z" fill="#9c9e8b"/>
+  <rect x="3" y="142" width="116" height="90" rx="9" fill="#d0cbb2"/>
+  <rect x="15" y="153" width="91" height="64" rx="9" fill="#264952"/>
+  <path d="M22 173h77v37H22z" fill="#ced5c2"/>
+  <path d="M22 164h77v9H22z" fill="#466e8d"/>
+  <circle cx="31" cy="183" r="4" fill="#75976b"/>
+  <path d="M43 182h42m-42 8h33m-33 9h46" stroke="#7e9088" stroke-width="3"/>
+  <path d="M47 232v13H32v7h63v-7H80v-13" fill="#bbb79f"/>
+  <rect x="145" y="181" width="34" height="70" rx="3" fill="#c1bda4"/>
+  <path d="M151 193h22m-22 8h22" stroke="#686e60" stroke-width="3"/>
+  <path d="m21 258 8-16h71l11 16z" fill="#d0cbb2" stroke="#777c6e" stroke-width="2"/>
+  <path d="M31 248h63m-68 5h75" stroke="#939782" stroke-width="2" stroke-dasharray="4 3"/>
+  <ellipse cx="129" cy="251" rx="7" ry="10" fill="#d0cbb2"/>
+  <path d="M129 241c14-30 18-13 25-17" stroke="#343d37" stroke-width="2"/>
+  <path d="M260 293h240v19H260z" fill="#b18c60"/>
+  <path d="M277 312v139m184-139v164" stroke="#403e36" stroke-width="10"/>
+  <path d="M310 170h120l19 18v94H310z" fill="#8c9282"/>
+  <rect x="298" y="166" width="131" height="103" rx="10" fill="#c4c0aa"/>
+  <rect x="312" y="179" width="103" height="74" rx="10" fill="#324747"/>
+  <path d="M316 217h94v31h-94z" fill="#746d4e"/>
+  <path d="m315 232 31-35h23l22 27 20-15v39h-96z" fill="#93906a"/>
+  <path d="m356 248 8-23 12 23" fill="#45514b"/>
+  <path d="M347 269v13h-20v9h77v-9h-21v-13" fill="#aaa994"/>
+  <path d="m310 300 9-18h91l12 18z" fill="#c4c0aa" stroke="#737968" stroke-width="2"/>
+  <path d="M324 288h77m-82 6h87" stroke="#929582" stroke-width="2" stroke-dasharray="5 3"/>
+  <ellipse cx="444" cy="292" rx="8" ry="11" fill="#bbb8a2"/>
+  <path d="M444 281c18-33 17-26 25-31" stroke="#343d37" stroke-width="2"/>
+  <path d="M-12 394h261v22H-12z" fill="#c19a6d"/>
+  <path d="M24 416v135m204-135v135" stroke="#403e36" stroke-width="11"/>
+  <path d="M60 257h125l25 23v97H60z" fill="#898d7c"/>
+  <rect x="36" y="252" width="143" height="113" rx="12" fill="#d0cbb2"/>
+  <rect x="51" y="266" width="112" height="84" rx="12" fill="#496b7c"/>
+  <rect x="64" y="279" width="85" height="56" rx="2" fill="#d2d4bf"/>
+  <path d="M64 279h85v10H64z" fill="#587494"/>
+  <path d="M72 299h68m-68 8h48m-48 8h63m-63 8h53" stroke="#86988d" stroke-width="3"/>
+  <path d="M87 365v15H66v10h81v-10h-22v-15" fill="#b7b49d"/>
+  <path d="m38 403 10-18h114l13 18z" fill="#d0cbb2" stroke="#777c6e" stroke-width="2"/>
+  <path d="M53 391h99m-105 6h113" stroke="#939782" stroke-width="2" stroke-dasharray="5 3"/>
+  <ellipse cx="197" cy="393" rx="9" ry="12" fill="#d0cbb2"/>
+  <path d="M197 381c22-26 24-14 29-42m-46-8c24 14 9 28 37 37" stroke="#343d37" stroke-width="2"/>
+  <rect x="12" y="329" width="17" height="48" rx="3" fill="#a9ad98"/>
+  <circle cx="20.5" cy="357" r="6" fill="#5e685c"/>
+  <!-- An ordinary padded office chair in the foreground. -->
+  <path d="M327 439v96m0-1-51 30m51-30 51 30m-51-30v41" stroke="#303a35" stroke-width="9" stroke-linecap="round"/>
+  <path d="M275 349q52-13 104 0l-5 92h-94z" fill="#435d5a" stroke="#303e38" stroke-width="6"/>
+  <path d="M267 445q59-19 119 0v22H267z" fill="#3e5654" stroke="#303e38" stroke-width="6"/>
+  <circle cx="276" cy="566" r="8" fill="#29322e"/>
+  <circle cx="378" cy="566" r="8" fill="#29322e"/>
+  <circle cx="327" cy="577" r="8" fill="#29322e"/>
+</svg>
