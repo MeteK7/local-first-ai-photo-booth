@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     ai_provider: Literal["auto", "mock", "gemini"] = "auto"
     ai_mock_preview: bool = False
     ai_model: str = "gemini-nano-banana-2.1"
+    crowd_local_renderer: bool = False
     ai_max_generations_per_session: int = Field(default=3, ge=0, le=20)
     ai_max_generations_per_day: int = Field(default=100, ge=0)
     ai_max_attempts: int = Field(default=2, ge=1, le=3)

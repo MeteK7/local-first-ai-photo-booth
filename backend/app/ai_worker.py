@@ -62,12 +62,13 @@ def start_attempt(settings, sessions, job, calls_live=None):
         if current.state != JobState.PROCESSING or not active_owner(db, job, now):
             raise AIFailure("canceled")
         calls = db.scalar(select(func.count()).select_from(AIUsage).where(
-            AIUsage.started_at >= usage_day(settings, now), AIUsage.is_test.is_(False))) or 0
-        if not job.is_test and calls >= settings.ai_max_generations_per_day:
+            AIUsage.started_at >= usage_day(settings, now), AIUsage.is_test.is_(False),
+            AIUsage.provider != "local-crowd")) or 0
+        if job.provider != "local-crowd" and not job.is_test and calls >= settings.ai_max_generations_per_day:
             raise AIFailure("limit")
         if job.is_test and calls_live and live_test_count(db, settings, now) >= settings.developer_live_daily_cap:
             raise AIFailure("testLimit")
-        usage = AIUsage(id=uuid4(), job_id=job.id, provider=job.provider if not job.is_test or calls_live else "mock", model=job.model,
+        usage = AIUsage(id=uuid4(), job_id=job.id, provider=job.provider if not job.is_test or calls_live or job.provider == "local-crowd" else "mock", model=job.model,
                         started_at=now, outcome="unknown", input_tokens=0, output_tokens=0, is_test=job.is_test)
         db.add(usage)
         return usage.id
@@ -89,13 +90,17 @@ async def process(settings, sessions, job):
             path = stored_asset_path(settings.data_root, "originals", job.original_id, db=db)
         if path.stat().st_size > 32 * 1024 * 1024:
             raise AIFailure()
-        photo = await asyncio.to_thread(upload_copy, path.read_bytes(), settings.ai_input_max_edge)
+        source = await asyncio.to_thread(path.read_bytes)
+        photo = source if job.provider == "local-crowd" else await asyncio.to_thread(upload_copy, source, settings.ai_input_max_edge)
         inputs = {}
         if job.reference_sha256:
             inputs["reference_images"] = (await asyncio.to_thread(load_reference, job.reference_sha256),)
         if job.template_id in MATERIAL_THEMES:
             inputs["complete_prompt"] = True
-        if job.is_test:
+        if job.provider == "local-crowd":
+            from app.crowd_provider import LocalCrowdProvider
+            provider = LocalCrowdProvider()
+        elif job.is_test:
             from app.developer_providers import test_provider
             provider = await asyncio.to_thread(test_provider, settings, job, photo)
         else:

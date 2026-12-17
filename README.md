@@ -127,6 +127,8 @@ The API accepts an integer `year` only for `theme_id: "time-machine"`; it is req
 
 ### Crowd Portrait
 
+The operating booth uses the original reference-assisted generative workflow and its generative Lookbook example, restored on 2026-12-17. The experimental local/sprite renderer was rejected for poor visual quality and is disabled (`PHOTOBOOTH_CROWD_LOCAL_RENDERER=0`). Its work and findings are [preserved](docs/testing/crowd-local-renderer.md); do not develop or enable it unless the user explicitly reopens it. Further work starts with [a minimal generative proposal](docs/testing/crowd-generative-next-step.md). Present recommendations before architectural changes or paid generations, and deploy no Crowd Portrait improvement until the user personally reviews and explicitly approves the actual visual results.
+
 Crowd Portrait is an independent theme that recreates all subjects using individual people on pale open ground. Apply migrations through `20261212_22`; the theme is enabled on new installations following the completed visual review. See [Crowd Portrait verification](docs/testing/crowd-portrait.md) for the results and enable/disable commands. Its isolated identity wording requires apparent skin and facial detail to consist entirely of people. Reference-assisted jobs snapshot the bundled style reference separately from the customer's original.
 
 Crowd Portrait keeps the provider's native image dimensions for preview, direct download and both QR delivery modes. A separate 300 dpi JPEG supplies the existing 1200 × 1800 or 1800 × 1200 print path. Existing themes and saved results retain their output handling.

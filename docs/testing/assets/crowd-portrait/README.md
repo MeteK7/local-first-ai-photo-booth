@@ -1,5 +1,11 @@
 # Fictional Crowd Portrait QA sources
 
+## User-supplied visual benchmarks, 2026-12-17
+
+`benchmark-frontal.png` is an unmodified copy of the attached `codex-clipboard-1c59fab0-c750-493b-8518-596d0a25b32c.png`. `benchmark-profile.png` is an unmodified copy of the attached `Bearded Profile Amid a Living Crowd.png`. These two male crowd images now define the desired visual treatment and quality. Their identities, poses and compositions must not override a customer's source photograph. Their generation provenance is not independently established. They are review assets, not live provider inputs yet. The woman's earlier result is retained only as a before comparison, not the visual target. See [the revised proposal](../../crowd-generative-next-step.md).
+
+## Existing fictional source provenance
+
 Created with the built-in `image_gen` tool on 2026-12-12. Both inputs depict fictional adults. These source-generation calls are separate from the six configured-provider review attempts. JPEG copies retain the generated pixel dimensions; original built-in outputs remain under the default generated-images directory.
 
 ## Couple
