@@ -25,6 +25,67 @@ async function setup() {
 describe('Lookbook presentation', () => {
   mockModalDialogs();
 
+  it('selects Coffee Cup Adventure with bilingual names, a complete scene and thumbnail fallback', async () => {
+    const { fixture, component } = await setup();
+    fixture.componentRef.setInput('catalog', { ...catalog, themes: [...catalog.themes,
+      { id: 'coffee-adventure', names: { en: 'Coffee Cup Adventure', tr: 'Kahve Fincanı Macerası' },
+        thumbnail: '/coffee-adventure.svg' },
+    ] });
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('[aria-label="Coffee Cup Adventure"]') as HTMLButtonElement;
+    expect(fixture.nativeElement.querySelectorAll('.theme-card')).toHaveLength(3);
+    expect(card.querySelector('img')!.classList.contains('coffee-adventure-example')).toBe(true);
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/coffee-adventure.webp');
+    const selected = vi.fn(); component.themeChange.subscribe(selected); card.click();
+    expect(selected).toHaveBeenCalledWith('coffee-adventure');
+    fixture.componentRef.setInput('themeId', 'coffee-adventure');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(card.getAttribute('aria-label')).toBe('Kahve Fincanı Macerası');
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    expect(fixture.nativeElement.querySelector('input[type=range]')).toBeNull();
+    card.querySelector('img')!.dispatchEvent(new Event('error')); fixture.detectChanges();
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/coffee-adventure.svg');
+    fixture.destroy();
+  });
+
+  it('localizes the Limited Edition card and its complete packaging preview', async () => {
+    const { fixture, component } = await setup();
+    fixture.componentRef.setInput('catalog', { ...catalog, themes: [{ id: 'limited-edition',
+      names: { en: 'Limited Edition', tr: 'Sınırlı Üretim' }, thumbnail: '/limited-edition.svg' }] });
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('.theme-card') as HTMLButtonElement;
+    expect(card.getAttribute('aria-label')).toBe('Limited Edition');
+    expect(card.querySelector('img')!.classList.contains('collectible-example')).toBe(true);
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/limited-edition-en.webp');
+    const selected = vi.fn(); component.themeChange.subscribe(selected); card.click();
+    expect(selected).toHaveBeenCalledWith('limited-edition');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(card.getAttribute('aria-label')).toBe('Sınırlı Üretim');
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/limited-edition-tr.webp');
+    card.querySelector('img')!.dispatchEvent(new Event('error')); fixture.detectChanges();
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/limited-edition.svg');
+    fixture.destroy();
+  });
+
+  it('shows the full Crowd Portrait example and preserves thumbnail fallback and selection', async () => {
+    const { fixture, component } = await setup();
+    fixture.componentRef.setInput('catalog', { ...catalog, themes: [{ id: 'crowd-portrait',
+      names: { en: 'Crowd Portrait', tr: 'Kalabalıktan Portre' }, thumbnail: '/crowd.svg', processing: 'local' }] });
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('.theme-card') as HTMLButtonElement;
+    expect(card.querySelector('img')!.classList.contains('crowd-portrait-example')).toBe(true);
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/crowd-portrait.webp');
+    expect(card.querySelector('.theme-local')!.textContent).toContain('Processed on this booth');
+    const selected = vi.fn(); component.themeChange.subscribe(selected); card.click();
+    expect(selected).toHaveBeenCalledWith('crowd-portrait');
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(card.getAttribute('aria-label')).toBe('Kalabalıktan Portre');
+    expect(card.querySelector('.theme-local')!.textContent).toContain('Bu kabinde işlenir');
+    card.querySelector('img')!.dispatchEvent(new Event('error')); fixture.detectChanges();
+    expect(card.querySelector('img')!.getAttribute('src')).toBe('/crowd.svg');
+    fixture.destroy();
+  });
+
   it('shows the year slider only for Time Machine and emits exact years without generating', async () => {
     const { fixture, component } = await setup();
     const year = vi.fn(), create = vi.fn();

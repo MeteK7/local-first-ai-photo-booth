@@ -18,10 +18,12 @@ class ReplayStore:
         self.root = (settings.developer_replay_dir or settings.data_root / "developer-replay").resolve()
 
     @staticmethod
-    def identity(photo, theme, model, prompt, version, ratio, size):
+    def identity(photo, theme, model, prompt, version, ratio, size, reference_sha256=None):
         metadata = {"photo_sha256": hashlib.sha256(photo).hexdigest(), "theme": theme, "model": model,
                     "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(), "prompt_version": version,
                     "aspect_ratio": ratio, "image_size": size}
+        if reference_sha256 is not None:
+            metadata["reference_sha256"] = reference_sha256
         key = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()
         return key, metadata
 
@@ -87,12 +89,12 @@ class ReplayProvider:
         self.sends_photo = fallback is not None
         self.calls_live = image is None and fallback is not None
 
-    async def generate(self, *args):
+    async def generate(self, *args, **kwargs):
         if self.image is not None:
             return GeneratedImage(self.image)
         if self.fallback is None:
             raise AIFailure("replayMiss")
-        return await self.fallback.generate(*args)
+        return await self.fallback.generate(*args, **kwargs)
 
 
 def test_provider(settings, job, photo):
@@ -104,7 +106,7 @@ def test_provider(settings, job, photo):
         return provider
     if mode == "replay":
         key, _ = ReplayStore.identity(photo, job.template_id, job.model, job.prompt,
-                                     job.prompt_version, job.aspect_ratio, job.image_size)
+                                     job.prompt_version, job.aspect_ratio, job.image_size, job.reference_sha256)
         image = ReplayStore(settings).read(key)
         fallback = None
         if config.get("allow_live"):

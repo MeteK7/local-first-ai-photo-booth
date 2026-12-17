@@ -4,6 +4,8 @@ import asyncio
 import base64
 import binascii
 import json
+import hashlib
+import re
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -79,7 +81,8 @@ class ImageProvider(Protocol):
     sends_photo: bool
 
     async def generate(self, photo: bytes, prompt: str, aspect_ratio: str,
-                       model: str, image_size: str, timeout: float) -> GeneratedImage: ...
+                       model: str, image_size: str, timeout: float, *, complete_prompt: bool = False,
+                       reference_images: tuple[bytes, ...] = ()) -> GeneratedImage: ...
 
 
 def selected_provider(settings: Settings) -> str:
@@ -139,13 +142,46 @@ def print_image(source: bytes, aspect_ratio: str) -> bytes:
         return stream.getvalue()
 
 
+def load_reference(sha256: str) -> bytes:
+    """Resolve an immutable bundled input; never substitute a changed reference."""
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        raise AIFailure("request", diagnostic="input_image")
+    try:
+        content = (Path(__file__).parent / "assets/ai-references" / (sha256 + ".jpg")).read_bytes()
+    except OSError:
+        raise AIFailure("request", diagnostic="input_image") from None
+    if hashlib.sha256(content).hexdigest() != sha256:
+        raise AIFailure("request", diagnostic="input_image")
+    return content
+
+
+def native_image(source: bytes, aspect_ratio: str) -> bytes:
+    """Normalize a digital master without discarding any native image pixels."""
+    if len(source) > MAX_IMAGE_BYTES:
+        raise AIFailure()
+    with Image.open(BytesIO(source)) as image:
+        if image.width * image.height > 30_000_000:
+            raise AIFailure()
+        oriented = ImageOps.exif_transpose(image).convert("RGB")
+        minimum = PRINT_SIZES[aspect_ratio]
+        if oriented.width < minimum[0] or oriented.height < minimum[1]:
+            raise AIFailure("resolution")
+        clean = Image.new("RGB", oriented.size)
+        clean.paste(oriented)
+        output = BytesIO()
+        clean.save(output, "JPEG", quality=95, subsampling=0, dpi=(300, 300))
+        if output.tell() > MAX_IMAGE_BYTES:
+            raise AIFailure("resolution")
+        return output.getvalue()
+
+
 class MockProvider:
     name, sends_photo = "mock", False
 
     def __init__(self, delay: float = .8, outcome: str = "success"):
         self.delay, self.outcome = delay, outcome
 
-    async def generate(self, photo, prompt, aspect_ratio, model, image_size, timeout):
+    async def generate(self, photo, prompt, aspect_ratio, model, image_size, timeout, *, complete_prompt=False, reference_images=()):
         if self.outcome == "timeout":
             await asyncio.sleep(timeout + 1)
         await asyncio.sleep(min(self.delay, timeout))
@@ -170,12 +206,14 @@ class GeminiProvider:
     def __init__(self, key: str, transport: httpx.AsyncBaseTransport | None = None):
         self._key, self._transport = key, transport
 
-    async def generate(self, photo, prompt, aspect_ratio, model, image_size, timeout):
+    async def generate(self, photo, prompt, aspect_ratio, model, image_size, timeout, *, complete_prompt=False, reference_images=()):
         # generateContent is stateless: no stored interaction, history or file upload.
         body = {
             "contents": [{"role": "user", "parts": [
-                {"text": prompt if prompt.startswith(IDENTITY_INSTRUCTIONS) else IDENTITY_INSTRUCTIONS + prompt},
+                {"text": prompt if complete_prompt or prompt.startswith(IDENTITY_INSTRUCTIONS) else IDENTITY_INSTRUCTIONS + prompt},
                 {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(photo).decode("ascii")}},
+                *[{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(reference).decode("ascii")}}
+                  for reference in reference_images],
             ]}],
             "generationConfig": {"responseModalities": ["IMAGE"],
                                  "imageConfig": {"aspectRatio": aspect_ratio, "imageSize": image_size}},

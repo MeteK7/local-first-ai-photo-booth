@@ -192,6 +192,12 @@ export class AIPhotography implements OnInit, OnDestroy {
   readonly canGenerate = computed(() => this.canChooseTheme()
     && !!this.catalog()?.themes.some(theme => theme.id === this.themeId()) && this.validYear());
   private readonly studio = viewChild(CreativeStudio);
+  readonly finalImage = computed(() => {
+    if (this.mode() === 'classic') return this.studio()?.display() ?? null;
+    const result = this.selected();
+    if (this.mode() === 'themes' && result?.state === 'completed') return { id: result.id, kind: 'effect' as const };
+    return { id: this.photo().id, kind: 'original' as const };
+  });
   private readonly print = viewChild(PhotoPrintAction);
   private readonly phone = viewChild(PhoneDownloadAction);
   private readonly resultHeading = viewChild<ElementRef<HTMLElement>>('resultHeading');

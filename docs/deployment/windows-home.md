@@ -1,8 +1,18 @@
 # Manual customer mode on Windows 11 Home
 
-Use this on a supervised, single-screen x64 booth. The launcher creates a separate Windows desktop in the signed-in user's session. It runs a private Microsoft WebView2 window there without Explorer, a taskbar, tabs or an address bar. The original desktop continues running in the background. The launcher makes no persistent changes to Windows accounts, shortcuts, security policy or startup.
+Use this on a supervised, single-screen x64 booth. The launcher creates a separate Windows desktop in the signed-in user's session. It runs a private Microsoft WebView2 window there without Explorer, a taskbar, tabs or an address bar. The original desktop continues running in the background. The launcher makes no persistent changes to Windows accounts, security policy or startup.
 
-## Start and return
+## Desktop shortcut (recommended)
+
+After completing the application setup in README.md, double-click **Install Desktop Shortcut.cmd** in the project folder once. It creates **Photo Booth** on the current user's Windows desktop (including a redirected/OneDrive desktop). No administrator privileges or Visual Studio Code are needed. On another booth PC, finish the application setup there and run this installer there too.
+
+Double-click **Photo Booth** to start. A startup window starts the backend in the background if necessary, waits for database/storage readiness, then opens the existing customer kiosk. An already running server is reused; repeated clicks do not start another copy. Startup errors remain visible in the window. Logs for a server started this way are in `.tools\launcher\backend-*.log` and `backend-*.error.log` under the project folder. The launcher uses the existing project `.env`; settings set only in a terminal must be moved to `.env` if they should also apply to desktop launches.
+
+Use **Administration → unlock → Return to Windows** to leave customer mode. The backend keeps running after returning; launch **Photo Booth** again to reopen customer mode. Windows sign-out or shutdown ends the background server. Save other work first when signing out. The shortcut does not automatically start at Windows login. Keep the project folder in place; if you move it, remove the old shortcut and run the installer again. To remove the shortcut, delete **Photo Booth** from the desktop.
+
+For an operator check without switching desktops, run `.\scripts\start-booth.cmd -Check`. This also starts the server when needed. Application dependencies, PostgreSQL, and the kiosk prerequisites below must already be installed. The shortcut performs no dependency installation or database migrations; the existing kiosk launcher builds its WebView2 host on first use.
+
+## Manual terminal start and return
 
 1. Save open work. Use a password-protected standard Windows account with only the permissions needed by the booth. Keep the keyboard and other input devices under operator control where possible. Confirm you can sign back into Windows and unlock booth administration before the first handoff.
 2. Start the backend as usual. From the project root in PowerShell, run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\start.ps1`. Keep that terminal open. If the booth is already running, skip this step.

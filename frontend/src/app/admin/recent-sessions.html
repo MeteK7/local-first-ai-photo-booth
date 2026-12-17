@@ -1,0 +1,153 @@
+<section class="recent-sessions" aria-labelledby="recent-sessions-title" [attr.aria-busy]="loading()">
+  <header class="report-header">
+    <div><h2 id="recent-sessions-title">{{ i18n.text('admin.recent') }}</h2><p>{{ text('subtitle') }}</p></div>
+    <label class="period-control"><app-report-icon name="calendar" /><span class="sr-only">{{ text('dateRange') }}</span>
+      <select [ngModel]="period" (ngModelChange)="changePeriod($event)">
+        @for (option of periods; track option) { <option [value]="option">{{ text('period.' + option) }}</option> }
+      </select>
+    </label>
+  </header>
+  @if (period === 'custom') {
+    <form class="custom-dates" (ngSubmit)="applyDates()">
+      <label>{{ text('from') }}<input type="date" name="from" [(ngModel)]="fromDate" [max]="toDate || '9999-12-30'" required /></label>
+      <label>{{ text('to') }}<input type="date" name="to" [(ngModel)]="toDate" [min]="fromDate" max="9999-12-30" required /></label>
+      <button type="submit" class="secondary">{{ text('apply') }}</button>
+    </form>
+    @if (dateError()) { <p class="error" role="alert">{{ text('invalidDates') }}</p> }
+  }
+  @if (error(); as errors) {
+    <div class="report-error" role="alert"><p>{{ i18n.notices(errors) }}</p><button class="secondary" type="button" (click)="refresh()" [disabled]="loading()">{{ text('retry') }}</button></div>
+  }
+  @if (report(); as data) {
+    <div class="kpi-grid">
+      <article class="kpi-card">
+        <div class="kpi-heading"><h3>{{ text('customerSessions') }}</h3><app-report-icon name="customers" /></div>
+        <strong class="kpi-value">{{ i18n.number(data.summary.sessions) }}</strong>
+        <p>{{ text(filters().period === 'today' ? 'startedToday' : 'startedPeriod') }}</p>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-heading"><h3>{{ text('photosCaptured') }}</h3><app-report-icon name="photography" /></div>
+        <strong class="kpi-value">{{ i18n.number(data.summary.captures) }}</strong>
+        <div class="distribution" aria-hidden="true"><span class="single-part" [style.width.%]="singlePercent()"></span><span class="multi-part" [style.width.%]="data.summary.captures ? 100 - singlePercent() : 0"></span></div>
+        <div class="distribution-labels"><span><i class="single-key" aria-hidden="true"></i>{{ text('singleCount', { count: data.summary.single_captures }) }}</span><span><i class="multi-key" aria-hidden="true"></i>{{ text('multiCount', { count: data.summary.multi_captures }) }}</span></div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-heading"><h3>{{ text('completedSessions') }}</h3><app-report-icon class="success" name="completed" /></div>
+        <strong class="kpi-value">{{ i18n.number(data.summary.completed) }}</strong>
+        <p>{{ text('outOfSessions', { count: data.summary.sessions }) }}</p>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-heading"><h3>{{ text('completionRate') }}</h3><app-report-icon class="success" name="rate" /></div>
+        <strong class="kpi-value success">{{ data.summary.completion_rate === null ? '—' : i18n.number(data.summary.completion_rate) + '%' }}</strong>
+        <div class="completion-track" role="progressbar" [attr.aria-label]="text('completionRate')" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="data.summary.completion_rate" [attr.aria-valuetext]="data.summary.completion_rate === null ? text('noActivity') : null"><span [style.width.%]="data.summary.completion_rate ?? 0"></span></div>
+        <p>{{ text('completionDescription') }}</p>
+      </article>
+    </div>
+
+    <section class="activity-card" aria-labelledby="customer-activity-title">
+      <header class="card-heading"><div><h3 id="customer-activity-title">{{ text('customerActivity') }}</h3><p>{{ text('activityDescription') }}</p></div><span class="hourly-label">{{ text('hourlyUsage') }}</span></header>
+      <div class="chart-scroll" tabindex="0" [attr.aria-label]="text('chartScroll')">
+        <svg class="activity-chart" [attr.viewBox]="'0 0 ' + chartWidth() + ' 292'" [style.min-width.px]="chartMinimum()" role="img" aria-labelledby="activity-chart-title activity-chart-description">
+          <title id="activity-chart-title">{{ text('customerActivity') }}</title>
+          <desc id="activity-chart-description">{{ text('chartDescription', { timezone: data.timezone }) }}</desc>
+          @for (tick of chartTicks(); track tick) {
+            <line x1="48" [attr.x2]="chartWidth() - 12" [attr.y1]="barY(tick)" [attr.y2]="barY(tick)" class="grid-line" />
+            <text x="37" [attr.y]="barY(tick) + 4" text-anchor="end" class="axis-label">{{ i18n.number(tick) }}</text>
+          }
+          @for (bucket of visibleHours(); track bucket.hour) {
+            <g [class.peak-bar]="data.peak_hours.includes(bucket.hour)">
+              <title>{{ interval(bucket.hour) }} · {{ text('sessionCount', { count: bucket.sessions }) }}</title>
+              <rect [attr.x]="barX(bucket.hour)" [attr.y]="barY(bucket.sessions)" [attr.width]="barWidth()" [attr.height]="232 - barY(bucket.sessions)" rx="3" class="usage-bar" />
+              <text [attr.x]="barX(bucket.hour) + barWidth() / 2" [attr.y]="barY(bucket.sessions) - 10" text-anchor="middle" class="bar-count">{{ i18n.number(bucket.sessions) }}</text>
+              <text [attr.x]="barX(bucket.hour) + barWidth() / 2" y="254" text-anchor="middle" class="axis-label">{{ hourLabel(bucket.hour) }}</text>
+            </g>
+          }
+          <text [attr.x]="chartWidth() / 2" y="283" text-anchor="middle" class="axis-label">{{ text('hourOfDay') }}</text>
+        </svg>
+      </div>
+      <div class="peak-summary">
+        <div><span class="icon-tile"><app-report-icon name="clock" /></span><p><span>{{ text('peakUsage') }}</span><strong>{{ data.peak_count ? peakLabel() : text('noActivity') }}</strong></p></div>
+        <div><span class="icon-tile"><app-report-icon name="rate" /></span><p><span>{{ text('peakHourSessions') }}</span><strong>{{ text('sessionCount', { count: data.peak_count }) }}</strong></p></div>
+      </div>
+    </section>
+
+    <section class="history-card" aria-labelledby="session-history-title">
+      <h3 id="session-history-title">{{ text('sessionHistory') }}</h3>
+      <label class="search-control"><app-report-icon name="search" /><span class="sr-only">{{ text('search') }}</span><input type="search" maxlength="36" autocomplete="off" spellcheck="false" [placeholder]="text('search')" [ngModel]="search" (ngModelChange)="searchChanged($event)" [attr.aria-invalid]="searchError()" /></label>
+      @if (searchError()) { <p class="error" role="alert">{{ text('invalidSearch') }}</p> }
+      <div class="history-filters">
+        <label>{{ i18n.text('admin.status') }}<select [ngModel]="filters().status" (ngModelChange)="setFilters({ status: $event })">
+          @for (status of statuses; track status) { <option [value]="status">{{ status === 'all' ? text('allStatuses') : text('status.' + status) }}</option> }
+        </select></label>
+        <label>{{ text('experience') }}<select [ngModel]="filters().experience" (ngModelChange)="setFilters({ experience: $event })">
+          <option value="all">{{ text('allExperiences') }}</option>
+          @for (experience of data.experiences; track experience) { <option [value]="experience">{{ text('experience.' + experience) }}</option> }
+        </select></label>
+      </div>
+      <div class="history-table-wrap">
+        <table class="history-table">
+          <thead><tr><th scope="col" aria-sort="descending">{{ i18n.text('admin.started') }} <span aria-hidden="true">↓</span></th><th scope="col">{{ text('experienceTheme') }}</th><th scope="col">{{ text('captures') }}</th><th scope="col">{{ i18n.text('admin.status') }}</th><th scope="col"><span class="sr-only">{{ text('details') }}</span></th></tr></thead>
+          <tbody>
+            @for (row of data.history.items; track row.id) {
+              <tr (click)="openDetails(row)">
+                <td><time [attr.datetime]="row.started_at"><strong>{{ format(row.started_at, 'time') }}</strong><span>{{ format(row.started_at, 'date') }}</span></time></td>
+                <td><strong>{{ text('experience.' + row.experience) }}</strong><span [attr.title]="row.theme.source === 'requested' ? text('lastRequested') : null">{{ theme(row.theme) }}</span></td>
+                <td>{{ i18n.number(row.captures) }}</td>
+                <td><span class="session-status" [class]="'session-status status-' + row.status">{{ text('status.' + row.status) }}</span></td>
+                <td><button type="button" class="icon-button open-details" [attr.aria-label]="text('openDetails', { id: row.id })" (click)="$event.stopPropagation(); openDetails(row)"><app-report-icon name="chevron" /></button></td>
+              </tr>
+            } @empty { <tr><td colspan="5" class="empty-history">{{ text('noMatches') }}</td></tr> }
+          </tbody>
+        </table>
+      </div>
+      <div class="history-footer"><p role="status">{{ text('showing', { first: firstRecord(), last: lastRecord(), total: data.history.total }) }}</p>
+        <label class="page-size">{{ text('rowsPerPage') }}<select [ngModel]="filters().page_size" (ngModelChange)="setFilters({ page_size: $event })">@for (size of pageSizes; track size) { <option [ngValue]="size">{{ i18n.number(size) }}</option> }</select></label>
+      </div>
+      <nav class="pagination" [attr.aria-label]="text('pagination')">
+        <button type="button" [disabled]="data.history.page === 1" [attr.aria-label]="text('firstPage')" (click)="goToPage(1)">«</button>
+        <button type="button" [disabled]="data.history.page === 1" [attr.aria-label]="text('previousPage')" (click)="goToPage(data.history.page - 1)">‹</button>
+        @for (page of pageNumbers(); track $index) {
+          @if (page) { <button type="button" [attr.aria-current]="page === data.history.page ? 'page' : null" [attr.aria-label]="text('pageNumber', { page })" (click)="goToPage(page)">{{ i18n.number(page) }}</button> }
+          @else { <span aria-hidden="true">…</span> }
+        }
+        <button type="button" [disabled]="data.history.page === data.history.pages" [attr.aria-label]="text('nextPage')" (click)="goToPage(data.history.page + 1)">›</button>
+        <button type="button" [disabled]="data.history.page === data.history.pages" [attr.aria-label]="text('lastPage')" (click)="goToPage(data.history.pages)">»</button>
+      </nav>
+    </section>
+    <p class="report-updated">{{ text('updated', { time: format(data.updated_at, 'updated'), timezone: data.timezone }) }}</p>
+  } @else if (loading()) { <p class="loading-message" role="status">{{ text('loading') }}</p> }
+</section>
+
+<dialog #detailsDialog class="session-dialog" aria-labelledby="session-details-title" (close)="onDetailClosed()" (cancel)="onDetailClosed()">
+  <header class="detail-heading"><div><h2 id="session-details-title">{{ text('details') }}</h2>
+    @if (detail(); as data) { <p>{{ text('startedOn') }} {{ format(data.started_at, 'full', data.timezone) }}</p> }
+  </div><button type="button" class="icon-button" autofocus [attr.aria-label]="text('close')" (click)="closeDetails()"><app-report-icon name="close" /></button></header>
+  @if (detailError(); as errors) { <div class="report-error" role="alert"><p>{{ i18n.notices(errors) }}</p><button type="button" class="secondary" (click)="retryDetail()">{{ text('retry') }}</button></div> }
+  @if (detail(); as data) {
+    <div class="detail-id-line"><div class="session-id"><span>{{ i18n.text('admin.sessionId') }}:</span><code [title]="data.id">{{ data.id }}</code><button class="icon-button" type="button" (click)="copyId()" [attr.aria-label]="text('copyId')"><app-report-icon name="copy" /></button></div>
+      <p>{{ i18n.text('admin.status') }}: <strong [class]="'detail-status status-' + data.status">{{ text('status.' + data.status) }}</strong></p>
+    </div>
+    @if (copied() || copyFailed()) { <p class="copy-notice" role="status">{{ text(copyFailed() ? 'copyFailed' : 'copied') }}</p> }
+    <dl class="detail-grid">
+      <div><dt>{{ text('experience') }}</dt><dd>{{ text('experience.' + data.experience) }}</dd></div>
+      <div><dt>{{ text('themeTemplate') }}</dt><dd>{{ theme(data.theme) }}</dd>@if (data.theme.source === 'requested') { <small>{{ text('lastRequested') }}</small> }</div>
+      <div><dt>{{ text('duration') }}</dt><dd>{{ duration(data) }}</dd></div>
+      <div><dt>{{ text('interfaceLanguage') }}</dt><dd>{{ data.interface_locale ? text('language.' + data.interface_locale) : text('unavailable') }}</dd></div>
+    </dl>
+    <div class="detail-statistics">
+      <article><app-report-icon name="photography" /><strong>{{ i18n.number(data.captures) }}</strong><span>{{ text('captures') }}</span></article>
+      <article><app-report-icon name="retakes" /><strong>{{ i18n.number(data.retakes) }}</strong><span>{{ text('retakes') }}</span></article>
+      <article [title]="text('finalImagesHelp')"><app-report-icon name="image" /><strong>{{ data.final_images === null ? (data.known_final_images ? '≥' + i18n.number(data.known_final_images) : '—') : i18n.number(data.final_images) }}</strong><span>{{ text('finalImages') }}</span></article>
+    </div>
+    @if (data.final_images === null || !data.interface_locale) { <p class="historical-note">{{ text('historicalNote') }}</p> }
+    <h3 class="outcomes-title">{{ text('operationalOutcomes') }}</h3>
+    <div class="outcomes">
+      @for (name of outcomeNames; track name) {
+        <div class="outcome-row"><span class="icon-tile"><app-report-icon [name]="name" /></span><div class="outcome-name"><span>{{ text('operation.' + name) }}</span>
+          @if (outcomeCounts(data.outcomes[name].counts); as counts) { <small>{{ counts }}</small> }
+        </div><span [class]="'outcome-value ' + outcomeTone(data.outcomes[name].state)">{{ text('outcome.' + data.outcomes[name].state) }}<span aria-hidden="true">{{ outcomeTone(data.outcomes[name].state) === 'success' ? '✓' : outcomeTone(data.outcomes[name].state) === 'danger' ? '×' : '—' }}</span></span></div>
+      }
+    </div>
+    <p class="outcome-note">{{ text('outcomesHelp') }}</p>
+  } @else if (detailLoading()) { <p role="status">{{ text('loadingDetails') }}</p> }
+</dialog>

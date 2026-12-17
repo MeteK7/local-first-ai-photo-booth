@@ -15,7 +15,8 @@ from sqlalchemy import func, select
 
 from app import ai_photos, ai_providers, ai_worker, creative, main, printing
 from app.admin import AdminUser
-from app.ai_photos import AIJob, AITemplate, AIUsage, CONSENT_VERSION, day_count, live_test_count
+from app.ai_photos import (AIJob, AITemplate, AIUsage, CONSENT_VERSION, DeveloperLiveQuotaReset,
+                           day_count, live_test_count, usage_day)
 from app.ai_providers import GeneratedImage, IDENTITY_INSTRUCTIONS, upload_copy
 from app.developer_providers import ReplayStore
 from app.downloads import create_delivery_app
@@ -95,6 +96,8 @@ def test_off_authentication_and_switch_lock(developer_booth):
     assert stranger.put(ADMIN, json={"enabled": True}, headers=HEADERS).status_code == 401
     assert stranger.get(ADMIN).status_code == 401
     assert stranger.delete(ADMIN + '/replay', headers=HEADERS).status_code == 401
+    assert stranger.post(ADMIN + '/live-quota/reset', headers=HEADERS).status_code == 401
+    assert client.post(ADMIN + '/live-quota/reset').status_code == 403
     assert client.post('/api/sessions', headers=HEADERS).json()["is_test"] is False
     assert client.get(SOURCES).status_code == 404
     assert client.put(ADMIN, json={"enabled": True}, headers=HEADERS).status_code == 409
@@ -361,6 +364,78 @@ def test_live_test_calls_have_their_own_cap(developer_booth, monkeypatch):
     drain(app); assert calls == ['fake']
     assert queue(client, photo, provider='gemini').status_code == 429
     assert calls == ['fake']
+
+
+def test_live_quota_reset_restores_calls_preserves_history_and_survives_restart(developer_booth, monkeypatch):
+    app, client = developer_booth
+    async def availability(_): return True, 'ready'
+    monkeypatch.setattr(ai_photos, 'available', availability)
+    calls = []
+    async def fake_live(self, *args):
+        calls.append('fake'); return await ai_providers.MockProvider(0).generate(*args)
+    monkeypatch.setattr(ai_providers.GeminiProvider, 'generate', fake_live)
+    with app.state.db() as db:
+        baseline = live_test_count(db, app.state.settings, datetime.now(UTC))
+    app.state.settings.developer_live_daily_cap = baseline + 1
+    enable(app, client, mode='live'); photo = sample(client)
+    assert queue(client, photo, provider='gemini').status_code == 202
+    job_id = drain(app)
+    assert queue(client, photo, provider='gemini').status_code == 429
+    with app.state.db.begin() as db:
+        # Customer calls and local test attempts must never be forgiven or removed by this control.
+        for provider, is_test in [('gemini', False), ('mock', True)]:
+            db.add(AIUsage(id=uuid4(), job_id=job_id, provider=provider, model='test',
+                started_at=datetime.now(UTC), outcome='completed', is_test=is_test))
+    with app.state.db() as db:
+        history = {row.id: (row.started_at, row.outcome, row.provider, row.is_test)
+                   for row in db.scalars(select(AIUsage))}
+        customer_count = day_count(db, app.state.settings, datetime.now(UTC))
+    app.state.settings.developer_live_daily_cap = 1
+    response = client.post(ADMIN + '/live-quota/reset', headers=HEADERS)
+    assert response.status_code == 200, response.text
+    assert response.json()['live_daily_remaining'] == 1
+    assert response.json()['active_session'] is True
+    with app.state.db() as db:
+        assert live_test_count(db, app.state.settings, datetime.now(UTC)) == 0
+        assert day_count(db, app.state.settings, datetime.now(UTC)) == customer_count
+        assert history == {row.id: (row.started_at, row.outcome, row.provider, row.is_test)
+                           for row in db.scalars(select(AIUsage))}
+        reset = db.scalar(select(DeveloperLiveQuotaReset).order_by(DeveloperLiveQuotaReset.reset_at.desc()).limit(1))
+        assert db.get(AdminUser, reset.admin_user_id).username == client.get('/api/admin/overview').json()['username']
+    assert queue(client, photo, provider='gemini').status_code == 202
+    drain(app)
+    assert calls == ['fake', 'fake']
+    assert queue(client, photo, provider='gemini').status_code == 429
+    restarted = main.create_app(app.state.settings)
+    with TestClient(restarted, base_url=BASE):
+        with restarted.state.db() as db:
+            assert live_test_count(db, app.state.settings, datetime.now(UTC)) == 1
+
+
+def test_live_quota_reset_keeps_queued_reservations_and_expires_at_midnight(developer_booth, monkeypatch):
+    app, client = developer_booth
+    async def availability(_): return True, 'ready'
+    monkeypatch.setattr(ai_photos, 'available', availability)
+    with app.state.db() as db:
+        baseline = live_test_count(db, app.state.settings, datetime.now(UTC))
+    app.state.settings.developer_live_daily_cap = baseline + 2
+    enable(app, client, mode='live'); photo = sample(client)
+    queued = queue(client, photo, provider='gemini'); assert queued.status_code == 202
+    app.state.settings.developer_live_daily_cap = 2
+    response = client.post(ADMIN + '/live-quota/reset', headers=HEADERS)
+    assert response.status_code == 200 and response.json()['live_daily_remaining'] == 1
+    assert client.get(PHOTOS + '/ai', params={'asset_id': photo['id']}).json()['daily_remaining'] == 1
+    tomorrow = usage_day(app.state.settings, datetime.now(UTC)) + timedelta(days=1)
+    # Roll back the artificial future timestamps when this session closes.
+    with app.state.db() as db:
+        tomorrow_baseline = live_test_count(db, app.state.settings, tomorrow + timedelta(hours=1))
+        admin = db.scalar(select(AdminUser).where(AdminUser.username == client.get('/api/admin/overview').json()['username']))
+        db.add(AIUsage(id=uuid4(), job_id=UUID(queued.json()['id']), provider='gemini', model='test',
+            started_at=tomorrow + timedelta(minutes=30), outcome='completed', is_test=True))
+        db.add(DeveloperLiveQuotaReset(reset_at=tomorrow - timedelta(seconds=1), admin_user_id=admin.id))
+        db.flush()
+        # Yesterday's reset must not hide today's calls.
+        assert live_test_count(db, app.state.settings, tomorrow + timedelta(hours=1)) == tomorrow_baseline + 1
 
 
 def test_explicit_replay_fallback_is_capped_but_cache_hits_are_free(developer_booth, monkeypatch):
