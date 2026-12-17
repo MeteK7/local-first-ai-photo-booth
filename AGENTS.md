@@ -1,6 +1,15 @@
 # Crowd Portrait visual acceptance
 
-## Current user decision — supersedes historical experiment directions
+## Implemented configuration — latest user instruction supersedes older holds
+
+- After viewing the new-blue experiment's actual result and comparison, the user instructed "Go ahead and implement this." This authorizes integrating the last approved complete prompt (`5119f493913e261a7ffc992da9ed50da87e8fb9e101518583bce34d35f612e71`) and exact tested new blue JPEG (`9fbf7f85a8c11c85bb1d95a142b0a1d5a53dd2626896364ae79464ba17278f26`) into Crowd Portrait. It does not authorize another paid request or a model change.
+- Keep Nano Banana 2.1 for all themes and the existing customer-source, worker and native-delivery workflow. Crowd's catalog now holds its complete prompt; never append legacy Crowd identity/reference text to it. Do not hardcode either test source or subject characteristics.
+- Preserve old references, prompts, jobs, experimental outputs and findings. Other themes and the rejected renderer are outside scope. See `docs/testing/crowd-new-blue-implementation.md` for validation and local migration status.
+
+
+- Implementation complete: migration `20261218_30` applied to local photobooth_dev; idle backend restarted with preserved environment, HTTP ready. 343 offline + 26 guarded DB tests passed. Other 11 catalog themes and 90 saved job snapshots unchanged; zero generation requests or new AI usage. New Crowd requests use exact full prompt once and new blue hash above, actual customer capture as Image 1. No further experimental paid request is authorized.
+
+## Pre-implementation decision history
 
 - Retain `gemini-nano-banana-2.1` for every generative AI theme. Do not switch models, use OpenAI image generation, implement another provider, or alter production/other themes.
 - Further Nano Banana Pro work is cancelled. One explicitly authorized Pro request had already completed before cancellation; preserve its evidence and accounting. No new paid request is authorized, including earlier unused conditional slots.

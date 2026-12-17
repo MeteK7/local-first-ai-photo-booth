@@ -1,5 +1,7 @@
 # New blue reference: one controlled reference-only result
 
+Subsequent user approval: after viewing this actual result the user instructed "Go ahead and implement this." The exact latest complete prompt and new blue JPEG are now integrated into Crowd Portrait. See [implementation and verification](crowd-new-blue-implementation.md). Earlier pending-review/no-installation statements below describe the experiment stage. No new image was generated for implementation.
+
 Status: one generation completed, zero retries, no production change or deployment. User personal visual review pending. The simplified-reference experiment was set aside at the user's request, with all evidence/accounting preserved. The original Blue working baseline remains intact. This new attached blue image was supplied only for the new isolated test; it has not been installed into production or promoted as the accepted baseline.
 
 ## Controlled request

@@ -1,5 +1,7 @@
 # Crowd Portrait verification
 
+Current implementation (2026-12-18): user-approved complete prompt and new blue reference are installed via `20261218_30`, using the existing Gemini workflow and shared Nano Banana 2.1. See [implementation/validation](crowd-new-blue-implementation.md). Older release and rollback notes below are historical and preserved.
+
 On **2026-12-17 (Europe/Istanbul)** the operating booth was restored to the original reference-assisted generative implementation and its previous Lookbook image. The local renderer was rejected by the user for washed-out portraits, weak facial definition and speckled figures; it is disabled and preserved as a [frozen experiment](crowd-local-renderer.md). Live readiness, external Gemini processing and the exact restored sample were verified without a generation request. The production catalog prompt matches the original migration, and the bundled style reference is unchanged. See [the proposed next step](crowd-generative-next-step.md); no further improvement may be deployed without the user's personal review and explicit approval of actual visual results.
 
 ## Release status

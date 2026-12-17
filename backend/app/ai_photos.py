@@ -21,7 +21,7 @@ from app.photos import OriginalPhoto, require_result, require_session, stored_fi
 from app.sessions import Experience
 from app.developer import test_provider_name
 from app.time_machine import MIN_YEAR, year_prompt, year_selection
-from app.ai_theme_prompts import CROWD_THEME, CROWD_REFERENCE_SHA256, REFERENCE_ROLES, identity_for_theme
+from app.ai_theme_prompts import CROWD_THEME, CROWD_REFERENCE_SHA256, identity_for_theme
 from app.limited_edition import THEME_ID as LIMITED_THEME, framing_prompt, packaging_prompt
 
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
@@ -326,9 +326,11 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
         provider = "local-crowd" if use_local_crowd else provider_name
         from app.crowd_provider import VERSION as CROWD_VERSION, INSTRUCTIONS as LOCAL_CROWD_INSTRUCTIONS
         aspect_ratio = print_ratio(width, height, body.output_format)
+        # Crowd's catalog now contains the complete approved source/style prompt.
+        identity = (LOCAL_CROWD_INSTRUCTIONS if use_local_crowd else
+                    "" if theme.id == CROWD_THEME else identity_for_theme(theme.id, IDENTITY_INSTRUCTIONS))
         job = AIJob(id=uuid4(), original_id=body.asset_id, template_id=theme.id,
-                    prompt=(LOCAL_CROWD_INSTRUCTIONS if use_local_crowd else identity_for_theme(theme.id, IDENTITY_INSTRUCTIONS)) + theme.prompt
-                        + (REFERENCE_ROLES if theme.id == CROWD_THEME and not use_local_crowd else "")
+                    prompt=identity + theme.prompt
                         + (framing_prompt(aspect_ratio) + packaging_prompt(body.locale) if theme.id == LIMITED_THEME else "")
                         + (year_prompt(body.year) if body.year is not None else ""),
                     reference_sha256=CROWD_REFERENCE_SHA256 if theme.id == CROWD_THEME and not use_local_crowd else None,

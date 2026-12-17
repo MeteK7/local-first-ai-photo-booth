@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import json
 from io import BytesIO
 from types import SimpleNamespace
@@ -9,7 +10,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from app.ai_providers import AIFailure, GeminiProvider, IDENTITY_INSTRUCTIONS, load_reference, native_image, print_image
-from app.ai_theme_prompts import CROWD_IDENTITY, CROWD_REFERENCE_SHA256, identity_for_theme
+from app.ai_theme_prompts import CROWD_IDENTITY, CROWD_PROMPT, CROWD_REFERENCE_SHA256, identity_for_theme
 from app.developer_providers import ReplayStore
 from app.results import print_result_area
 
@@ -33,7 +34,7 @@ def test_crowd_identity_is_isolated_from_other_themes():
 
 
 def test_complete_prompt_reaches_gemini_without_standard_skin_instruction():
-    prompt = CROWD_IDENTITY + "Crowd scene instructions."
+    prompt = CROWD_PROMPT
     def respond(request):
         parts = json.loads(request.content)["contents"][0]["parts"]
         assert parts[0]["text"] == prompt
@@ -62,6 +63,12 @@ def test_reference_input_follows_selected_photo_and_participates_in_replay_key()
     assert "reference_sha256" not in metadata  # Preserve keys of existing replay entries.
     assert ReplayStore.identity(*args, CROWD_REFERENCE_SHA256)[0] != plain
     assert ReplayStore.identity(*args, "a" * 64)[0] != ReplayStore.identity(*args, CROWD_REFERENCE_SHA256)[0]
+
+
+def test_reviewed_prompt_and_reference_match_the_approved_inputs():
+    assert hashlib.sha256(CROWD_PROMPT.encode()).hexdigest() == "5119f493913e261a7ffc992da9ed50da87e8fb9e101518583bce34d35f612e71"
+    assert CROWD_REFERENCE_SHA256 == "9fbf7f85a8c11c85bb1d95a142b0a1d5a53dd2626896364ae79464ba17278f26"
+    assert load_reference("bb63af9cb0fe99e6b3c73c8943717eba72125effe1306ebe01b07544cdc227a9")  # Existing job snapshots remain loadable.
 
 
 @pytest.mark.parametrize("value", ["../outside", "a" * 64, "", "A" * 64])
