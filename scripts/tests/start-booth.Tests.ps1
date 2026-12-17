@@ -12,7 +12,7 @@ $listener.Stop()
 # Only redirect the copied launcher's loopback probes to an isolated fixture port.
 $launcher = (Get-Content -LiteralPath "$projectRoot\scripts\start-booth.ps1" -Raw).Replace('8000', [string]$port)
 Set-Content -LiteralPath "$fixture\scripts\start-booth.ps1" -Value $launcher
-Copy-Item -LiteralPath "$projectRoot\scripts\start-booth.cmd", "$projectRoot\scripts\install-desktop-shortcut.ps1" -Destination "$fixture\scripts"
+Copy-Item -LiteralPath "$projectRoot\scripts\stop-booth.cmd", "$projectRoot\scripts\start-booth.cmd", "$projectRoot\scripts\install-desktop-shortcut.ps1" -Destination "$fixture\scripts"
 Set-Content -LiteralPath "$fixture\.venv\Scripts\python.exe" -Value ''
 Set-Content -LiteralPath "$fixture\frontend\dist\photo-booth\browser\index.html" -Value 'fixture'
 Set-Content -LiteralPath "$fixture\scripts\start-home-kiosk.cmd" -Value @'
