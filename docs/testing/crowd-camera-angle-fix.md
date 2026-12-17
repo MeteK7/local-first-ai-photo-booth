@@ -1,0 +1,23 @@
+# Targeted camera-angle correction
+
+The user's current request is to fix the Crowd Portrait angled-camera/perspective problem. The prepared change replaces only the retained Blue baseline's camera sentence, not the identity, figure scale, density, garment, reference-role or composition instructions. The retained baseline file remains unchanged; the complete corrected prompt is `crowd-camera-angle-fix.prompt.txt`, and its exact diff is `crowd-camera-angle-fix.diff.txt`.
+
+Old: "Use a high, slightly oblique aerial viewpoint, realistic daylight, coherent perspective and sharp photographic detail."
+
+Replacement: "Use a near-perpendicular overhead aerial view of the flat plaza, with realistic daylight, coherent perspective and sharp photographic detail. Preserve the source photograph's head orientation, eye-line tilt, facial proportions and feature spacing in the final image. The aerial viewpoint applies to the plaza and individual crowd members; do not reinterpret the subject as a giant face viewed from above or tilted away from the camera. Arrange the people on one flat ground plane so their collective likeness, as seen in the final image, retains the source photograph's perspective."
+
+This explicitly separates the camera used to photograph the crowd from the source person's facial perspective. It removes the explicit oblique-view instruction and asks for the projected likeness to retain the source head orientation and feature geometry. This is a prompt conflict/ambiguity correction, not a demonstrated generative fix. Earlier perspective prompting and geometric guides did not pass visual acceptance; no claim of reliability follows from offline wording checks.
+
+Offline checks confirm the old sentence occurs exactly once, is absent after replacement, and reversing this one replacement restores the complete exact retained baseline. The rest of the prompt, Blue reference, production code and configuration are unchanged. No paid generation or deployment occurred. No new camera renderer, geometric preprocessing, model/provider change or post-generation warp was introduced.
+
+Proposed validation requiring explicit approval: one generation, zero retries, original woman's exact uploaded source and Blue JPEG, retained Nano Banana 2.1 model, 2K and 2:3, using the complete corrected prompt. Judge head orientation, eye-line tilt, facial width/height and feature spacing against the source, while also requiring the existing all-people material construction, substantial crowd, natural dispersal and garment fidelity. Compare with the saved Blue baseline without paying for another control. One image can demonstrate a candidate correction or fail; it cannot prove general reliability. No rollout until the user personally approves the actual visual result. No existing exhausted or conditionally blocked allocation may be reused for this new prompt.
+
+## Approved validation completed
+
+One user-approved paid request completed: Nano Banana 2.1, same original woman and uploaded source bytes, same actual transmitted Blue JPEG, same 2K and 2:3. Only the prepared camera instruction changed. Response modelVersion confirms `gemini-nano-banana-2.1`. Native output: 1696 x 2528. Request time: 23.435 seconds. One request, zero retries, no deployment. Exact prompt, inputs, full response envelope, native image, raw returned image and usage metadata are preserved in `.tools/crowd-camera-angle-preview-20261217/`.
+
+The view reads closer to overhead, but the candidate does not demonstrate a usable visual fix. Facial proportions/likeness drift from the source; figures become larger and coarser, with pronounced repeated rows. The torso extends beyond the frame and its successful lower dispersal is lost. The white ground is closer to the requested colour, but the overall image regresses against the retained Blue baseline. Do not mark the camera-angle problem resolved or deploy this prompt on this evidence.
+
+The assistant's assessment is not a substitute for user visual review, which remains pending. The exact retained Blue baseline and production/runtime paths remain unchanged. The one-call authorization is consumed; no further generation, fallback model, retry or deployment is authorized. Do not automatically continue prompt experiments. The correction and failed visual findings remain preserved rather than replacing the working baseline.
+
+Review: `comparison.png` shows complete source, previous baseline and candidate using proportional display resizing without retouching. `new.jpg` is the full native review result. `attempt.json` records request/model, hashes, timing and initial observations. No new renderer, geometric compensation or source-specific hardcoding was added.

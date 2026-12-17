@@ -1,6 +1,16 @@
 # Crowd Portrait: revised prompt and reference proposal
 
-## Current direction: original baseline plus targeted head/hair boundary addition
+Latest user decision: retain Nano Banana 2.1 for all AI themes and the best Blue result as working experimental baseline. Further Pro/model-switch work is cancelled; the earlier one Pro request had already completed and remains preserved. No paid requests, prompt/reference installation, production changes or deployment authorized. See [the current prompt/reference strategy](crowd-2-1-prompt-reference-strategy.md). Earlier model-switch recommendations below are historical.
+
+Latest user decision: Blue remains the best experimental baseline, not production approved. The second-subject result is partial improvement below the target. Garment fidelity alone cannot resolve the full quality gap. See [the proposed model-evaluation direction](crowd-model-evaluation-direction.md); no new paid generation, provider implementation or production change is authorized. Earlier garment-first recommendations are historical and superseded as the next paid step.
+
+Current user decision: retain the completed Blue-reference result and its exact prompt/reference as the new experimental baseline. See [the comparative review](crowd-blue-baseline-review.md). The result is improved but not ideal; no new generation, refinement implementation or production change is authorized. Historical pending-review statements below are superseded.
+
+## Current proposal: targeted wording correction and Blue as actual generation reference
+
+The latest user request supersedes the append-only direction below. Both latest head-boundary and user-photo previews are rejected. See [the exact Blue-reference proposal](crowd-blue-reference-proposal.md) and [complete proposed prompt](crowd-blue-reference-candidate.prompt.txt). The original woman is Image 1; Blue is proposed as actual Image 2, with Teal and Density-only retained for visual review. Live implementation remains unchanged. No new paid request or deployment is authorized. Earlier directions below are historical.
+
+## Historical direction: original baseline plus targeted head/hair boundary addition
 
 The user rejected the simplified-prompt result too. The original live result is considerably better, especially its substantial, realistic shoulder/chest gathering and natural lower dispersal. Simplicity means avoiding unnecessary engineering, not reducing visual richness, composition, crowd population or facial detail. All earlier full-rewrite and simplification recommendations below are historical and superseded.
 
