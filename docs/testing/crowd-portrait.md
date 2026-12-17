@@ -1,12 +1,18 @@
 # Crowd Portrait verification
 
+Current implementation (2026-12-18): user-approved complete prompt and new blue reference are installed via `20261218_30`, using the existing Gemini workflow and shared Nano Banana 2.1. See [implementation/validation](crowd-new-blue-implementation.md). Older release and rollback notes below are historical and preserved.
+
+On **2026-12-17 (Europe/Istanbul)** the operating booth was restored to the original reference-assisted generative implementation and its previous Lookbook image. The local renderer was rejected by the user for washed-out portraits, weak facial definition and speckled figures; it is disabled and preserved as a [frozen experiment](crowd-local-renderer.md). Live readiness, external Gemini processing and the exact restored sample were verified without a generation request. The production catalog prompt matches the original migration, and the bundled style reference is unchanged. See [the proposed next step](crowd-generative-next-step.md); no further improvement may be deployed without the user's personal review and explicit approval of actual visual results.
+
 ## Release status
 
 Implemented independently as `crowd-portrait` / **Crowd Portrait** / **Kalabalıktan Portre**. Following visual review, migration `20261212_21` seeds it enabled; `20261212_22` adds nullable reference-input snapshots without changing existing jobs.
 
 Released to the local booth on 2026-12-12 after confirming there were no active sessions, pending AI jobs or pending print jobs. The operating `photobooth_dev` database is now at `20261212_22`, Crowd Portrait is enabled beside the existing six themes, and the booth was restarted through `scripts/start.ps1`. Database/storage readiness and HTTP delivery of the local preview and configured thumbnail were verified successfully.
 
-All six subject/orientation cases have now been reviewed under the final reference-assisted settings. The initial six-call budget covered the prompt-only baseline and five reference-assisted cases. The user then explicitly authorized one additional solo-landscape attempt, which completed successfully at 2528 × 1696. Seven paid attempts were used in total, without automatic retries. No further paid attempts are authorized.
+All six subject/orientation cases have now been reviewed under the final reference-assisted settings. The initial six-call budget covered the prompt-only baseline and five reference-assisted cases. The user then explicitly authorized one additional solo-landscape attempt, which completed successfully at 2528 × 1696. Seven paid attempts were used in total, without automatic retries. No attempts remain under that original budget.
+
+On 2026-12-16, the user separately approved six new calls to compare perspective-compensating prompt refinement with a subject-specific layout guide. All six completed with no retries; neither candidate met both the facial-geometry and individual-human requirements. See [the perspective-compensation study](crowd-perspective-study.md) for the experiment and evidence. Its subsequent controlled-render recommendation is superseded by the user's rejection of the local renderer. These six experimental candidates were not deployed, and the separate six-call budget is exhausted.
 
 ## Generation and delivery
 

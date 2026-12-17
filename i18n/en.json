@@ -1,4 +1,5 @@
 {
+  "ai.localProcessing": "Processed on this booth",
   "admin.sessions.subtitle": "Customer activity and session history",
   "admin.sessions.dateRange": "Date range",
   "admin.sessions.period.today": "Today",

@@ -10,8 +10,8 @@ from PIL import Image
 
 from app import ai_worker, printing
 from app.ai_photos import AIJob, AITemplate
-from app.ai_providers import GeneratedImage, MockProvider, IDENTITY_INSTRUCTIONS
-from app.ai_theme_prompts import CROWD_IDENTITY
+from app.ai_providers import GeneratedImage, MockProvider, IDENTITY_INSTRUCTIONS, load_reference, upload_copy
+from app.ai_theme_prompts import CROWD_PROMPT, CROWD_REFERENCE_SHA256
 from app.delivery import CloudDelivery
 from app.downloads import create_delivery_app
 from app.media import asset_path
@@ -31,9 +31,11 @@ def test_crowd_queue_native_download_qr_cloud_and_print(booth, monkeypatch, rati
     print_size = (1200, 1800) if ratio == "2:3" else (1800, 1200)
     class RecordingMock(MockProvider):
         async def generate(self, photo, prompt, aspect_ratio, model, image_size, timeout, *, complete_prompt=False, reference_images=()):
-            assert complete_prompt and prompt.startswith(CROWD_IDENTITY)
+            assert complete_prompt and prompt == CROWD_PROMPT
             assert IDENTITY_INSTRUCTIONS not in prompt
-            assert len(reference_images) == 1
+            assert reference_images == (load_reference(CROWD_REFERENCE_SHA256),)
+            assert photo == upload_copy(source, app.state.settings.ai_input_max_edge)
+            assert model == app.state.settings.ai_model
             assert aspect_ratio == ratio and image_size == "2K"
             output = BytesIO()
             Image.new("RGB", native_size, "#947362").save(output, "PNG")
@@ -60,7 +62,8 @@ def test_crowd_queue_native_download_qr_cloud_and_print(booth, monkeypatch, rati
             with app.state.db() as db:
                 saved = db.get(AIJob, UUID(job["id"]))
                 assert (saved.width, saved.height) == native_size
-                assert saved.prompt.startswith(CROWD_IDENTITY)
+                assert saved.prompt == CROWD_PROMPT
+                assert saved.reference_sha256 == CROWD_REFERENCE_SHA256
             interface = IPv4Interface("192.168.42.7/24")
             app.state.download_base = f"http://{interface.ip}:8001"
             link = client.post("/api/sessions/current/photos/phone-links", headers=HEADERS,

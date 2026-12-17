@@ -1,9 +1,14 @@
 """Identity wording for transformations whose material is part of the theme."""
 
+from pathlib import Path
+
 from app.limited_edition import THEME_ID as LIMITED_THEME, IDENTITY as LIMITED_IDENTITY
 
 CROWD_THEME = "crowd-portrait"
-CROWD_REFERENCE_SHA256 = "bb63af9cb0fe99e6b3c73c8943717eba72125effe1306ebe01b07544cdc227a9"
+CROWD_REFERENCE_SHA256 = "9fbf7f85a8c11c85bb1d95a142b0a1d5a53dd2626896364ae79464ba17278f26"
+CROWD_PROMPT = (Path(__file__).parent / "assets/ai-prompts/crowd-portrait-20261217.prompt.txt").read_text(encoding="utf-8")
+
+# Legacy wording retained for historical studies; new Crowd jobs use the complete catalog prompt.
 REFERENCE_ROLES = (
     " Image 1 is the source photograph: preserve only its subjects' identities, expressions, clothing, poses "
     "and composition. Image 2 is solely a style reference for the aerial crowd, fine human figures and "

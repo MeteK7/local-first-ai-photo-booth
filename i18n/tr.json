@@ -1,4 +1,5 @@
 {
+  "ai.localProcessing": "Bu kabinde işlenir",
   "admin.sessions.subtitle": "Müşteri etkinliği ve oturum geçmişi",
   "admin.sessions.dateRange": "Tarih aralığı",
   "admin.sessions.period.today": "Bugün",

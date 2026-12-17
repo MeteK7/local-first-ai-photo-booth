@@ -67,6 +67,7 @@ const themePortraits: Readonly<Partial<Record<string, { asset: string; width: nu
               @else if ((failedImages().get(theme.id) ?? 0) < 2) { <img [src]="theme.thumbnail" alt="" (error)="imageFailed(theme.id)"> }
               @else { <span class="sample-unavailable">{{ i18n.text('ai.entry.exampleUnavailable') }}</span> }
               @if (themeId() === theme.id) { <span class="theme-selected" aria-hidden="true">✓ {{ i18n.text('ai.lookbook.selected') }}</span> }
+              @if (theme.processing === 'local') { <span class="theme-local">{{ i18n.text('ai.localProcessing') }}</span> }
             </span>
             <span class="theme-caption">{{ theme.names[i18n.locale()] }}</span>
           </button>

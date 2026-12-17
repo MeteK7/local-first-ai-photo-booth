@@ -257,7 +257,7 @@ export interface AIJob {
   state: 'queued' | 'processing' | 'completed' | 'failed' | 'interrupted' | 'canceled';
   theme_id: string;
   year?: number | null;
-  provider: 'mock' | 'gemini';
+  provider: 'mock' | 'gemini' | 'local-crowd';
   messages: UiMessage[];
   deadline_at: string;
   aspect_ratio: '3:2' | '2:3';
@@ -275,6 +275,7 @@ export interface AICatalog {
   consent_version: string;
   timeout_seconds: number;
   themes: { id: string; names: { en: string; tr: string }; thumbnail: string;
+    processing?: 'local' | 'external';
     year_selection?: { min: number; max: number; default: number } }[];
   jobs: AIJob[];
 }

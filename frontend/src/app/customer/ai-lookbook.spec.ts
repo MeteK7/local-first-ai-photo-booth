@@ -70,15 +70,17 @@ describe('Lookbook presentation', () => {
   it('shows the full Crowd Portrait example and preserves thumbnail fallback and selection', async () => {
     const { fixture, component } = await setup();
     fixture.componentRef.setInput('catalog', { ...catalog, themes: [{ id: 'crowd-portrait',
-      names: { en: 'Crowd Portrait', tr: 'Kalabalıktan Portre' }, thumbnail: '/crowd.svg' }] });
+      names: { en: 'Crowd Portrait', tr: 'Kalabalıktan Portre' }, thumbnail: '/crowd.svg', processing: 'local' }] });
     fixture.detectChanges();
     const card = fixture.nativeElement.querySelector('.theme-card') as HTMLButtonElement;
     expect(card.querySelector('img')!.classList.contains('crowd-portrait-example')).toBe(true);
     expect(card.querySelector('img')!.getAttribute('src')).toBe('/assets/ai-examples/crowd-portrait.webp');
+    expect(card.querySelector('.theme-local')!.textContent).toContain('Processed on this booth');
     const selected = vi.fn(); component.themeChange.subscribe(selected); card.click();
     expect(selected).toHaveBeenCalledWith('crowd-portrait');
     TestBed.inject(I18n).select('tr'); fixture.detectChanges();
     expect(card.getAttribute('aria-label')).toBe('Kalabalıktan Portre');
+    expect(card.querySelector('.theme-local')!.textContent).toContain('Bu kabinde işlenir');
     card.querySelector('img')!.dispatchEvent(new Event('error')); fixture.detectChanges();
     expect(card.querySelector('img')!.getAttribute('src')).toBe('/crowd.svg');
     fixture.destroy();

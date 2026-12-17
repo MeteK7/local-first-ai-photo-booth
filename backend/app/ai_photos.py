@@ -21,12 +21,12 @@ from app.photos import OriginalPhoto, require_result, require_session, stored_fi
 from app.sessions import Experience
 from app.developer import test_provider_name
 from app.time_machine import MIN_YEAR, year_prompt, year_selection
-from app.ai_theme_prompts import CROWD_THEME, CROWD_REFERENCE_SHA256, REFERENCE_ROLES, identity_for_theme
+from app.ai_theme_prompts import CROWD_THEME, CROWD_REFERENCE_SHA256, identity_for_theme
 from app.limited_edition import THEME_ID as LIMITED_THEME, framing_prompt, packaging_prompt
 
 router = APIRouter(prefix="/api/sessions/current/photos/ai", tags=["saved photo effects"])
 CONSENT_VERSION = "gemini-photo-v1-2026-11"
-PROVIDERS = ("gemini", "mock")
+PROVIDERS = ("gemini", "mock", "local-crowd")
 THEME_ORDER = ("time-machine", "astronaut", "scientist", "red-carpet", "superhero", "tiny-world", "coffee-adventure", CROWD_THEME, LIMITED_THEME,
                "internet-cafe-2005")
 
@@ -178,7 +178,7 @@ def live_test_count(db, settings, now, *, reservations=False):
         # A reset must not free slots already reserved by queued work.
         calls += db.scalar(select(func.count()).select_from(AIJob).where(AIJob.is_test,
             AIJob.test_config["mode"].astext == "live", AIJob.state == JobState.QUEUED,
-            AIJob.created_at >= start)) or 0
+            AIJob.created_at >= start, AIJob.provider != "local-crowd")) or 0
     return calls
 
 
@@ -222,6 +222,9 @@ async def catalog(asset_id: UUID, request: Request, booth_customer: str | None =
         theme_order = case({theme: position for position, theme in enumerate(THEME_ORDER)},
                            value=AITemplate.id, else_=len(THEME_ORDER))
         themes = [{"id": theme.id, "names": {"en": theme.name, "tr": theme.name_tr or theme.name},
+                   "processing": "local" if settings.crowd_local_renderer and theme.id == CROWD_THEME
+                       and (not config or config["mode"] == "live")
+                       and (test_provider_name(config) if config else selected_provider(settings)) != "mock" else "external",
                    "thumbnail": f"{router.prefix}/themes/{theme.id}/thumbnail",
                    **({"year_selection": year_selection()} if theme.id == "time-machine" else {})}
                   for theme in db.scalars(select(AITemplate).where(AITemplate.enabled, AITemplate.thumbnail != "").order_by(theme_order, AITemplate.id))]
@@ -281,8 +284,10 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
     if (not body.consent or body.consent_version != CONSENT_VERSION
             or body.consent_provider != provider_name):
         raise LocalizedError(422, "ai.status.consent")
-    # Do not probe the network with an open database transaction.
-    enabled, reason = await configuration_available(settings, config)
+    use_local_crowd = (settings.crowd_local_renderer and body.theme_id == CROWD_THEME and provider_name != "mock"
+                       and (not config or config["mode"] == "live"))
+    # A local crowd job must never probe or upload to the external provider.
+    enabled, reason = (True, "ready") if use_local_crowd else await configuration_available(settings, config)
     with request.app.state.db.begin() as db:
         session = require_session(db, booth_customer, lock=True)
         require_result(db, session.id, body.asset_id, "original")
@@ -306,7 +311,7 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
         if not session.is_test and (session_count(db, session.id) >= settings.ai_max_generations_per_session
                 or day_count(db, settings, now) >= settings.ai_max_generations_per_day):
             raise LocalizedError(429, "ai.limit")
-        if config and config["mode"] == "live" and live_test_count(db, settings, now, reservations=True) >= settings.developer_live_daily_cap:
+        if not use_local_crowd and config and config["mode"] == "live" and live_test_count(db, settings, now, reservations=True) >= settings.developer_live_daily_cap:
             raise LocalizedError(429, "developer.liveLimit")
         pending = db.scalar(select(AIJob.id).join(OriginalPhoto).where(
             OriginalPhoto.session_id == session.id, AIJob.provider.in_(PROVIDERS),
@@ -318,21 +323,24 @@ async def generate(body: GenerateRequest, request: Request, response: Response,
             width, height = oriented_dimensions(original_path)
         except (OSError, ValueError):
             raise LocalizedError(503, "ai.status.failed") from None
-        provider = provider_name
+        provider = "local-crowd" if use_local_crowd else provider_name
+        from app.crowd_provider import VERSION as CROWD_VERSION, INSTRUCTIONS as LOCAL_CROWD_INSTRUCTIONS
         aspect_ratio = print_ratio(width, height, body.output_format)
+        # Crowd's catalog now contains the complete approved source/style prompt.
+        identity = (LOCAL_CROWD_INSTRUCTIONS if use_local_crowd else
+                    "" if theme.id == CROWD_THEME else identity_for_theme(theme.id, IDENTITY_INSTRUCTIONS))
         job = AIJob(id=uuid4(), original_id=body.asset_id, template_id=theme.id,
-                    prompt=identity_for_theme(theme.id, IDENTITY_INSTRUCTIONS) + theme.prompt
-                        + (REFERENCE_ROLES if theme.id == CROWD_THEME else "")
+                    prompt=identity + theme.prompt
                         + (framing_prompt(aspect_ratio) + packaging_prompt(body.locale) if theme.id == LIMITED_THEME else "")
                         + (year_prompt(body.year) if body.year is not None else ""),
-                    reference_sha256=CROWD_REFERENCE_SHA256 if theme.id == CROWD_THEME else None,
+                    reference_sha256=CROWD_REFERENCE_SHA256 if theme.id == CROWD_THEME and not use_local_crowd else None,
                     year=body.year, locale=body.locale, provider=provider,
                     sends_photo=provider == "gemini", consented_at=now, consent_version=CONSENT_VERSION,
                     request_id=body.request_id, created_at=now, updated_at=now,
                     deadline_at=now + timedelta(seconds=test_timeout(settings, config)),
-                    model=settings.ai_model, aspect_ratio=aspect_ratio,
-                    image_size="2K", state=JobState.QUEUED, detail=translate("ai.status.queued"),
-                    is_test=session.is_test, test_config=config, prompt_version=settings.ai_prompt_version)
+                    model=CROWD_VERSION if use_local_crowd else settings.ai_model, aspect_ratio=aspect_ratio,
+                    image_size="4K" if use_local_crowd else "2K", state=JobState.QUEUED, detail=translate("ai.status.queued"),
+                    is_test=session.is_test, test_config=config, prompt_version=CROWD_VERSION if use_local_crowd else settings.ai_prompt_version)
         db.add(job)
         view = job_view(job)
     request.app.state.ai_wake.set()
