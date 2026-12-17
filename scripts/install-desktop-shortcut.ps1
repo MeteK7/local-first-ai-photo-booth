@@ -34,7 +34,7 @@ try {
         $stopShortcut.WorkingDirectory = $projectRoot
         $stopShortcut.Description = 'Stop this Photo Booth server after returning to Windows'
         $stopShortcut.IconLocation = "$env:SystemRoot\System32\shell32.dll,131"
-        $stopShortcut.WindowStyle = 7
+        $stopShortcut.WindowStyle = 1
         $stopShortcut.Save()
         Write-Host "Created: $stopPath"
     } finally {

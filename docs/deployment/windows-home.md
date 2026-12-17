@@ -12,6 +12,8 @@ Use **Administration → unlock → Return to Windows** to leave customer mode. 
 
 For an operator check without switching desktops, run `.\scripts\start-booth.cmd -Check`. This also starts the server when needed. Application dependencies, PostgreSQL, and the kiosk prerequisites below must already be installed. The shortcut performs no dependency installation or database migrations; the existing kiosk launcher builds its WebView2 host on first use.
 
+The stop confirmation and result dialogs appear in front with a taskbar entry. The final notice does not hold the start/stop lock; restarting works even before dismissing it. If stopping fails, check `.tools\launcher\stop-booth.log` for the last completed step.
+
 ## Manual terminal start and return
 
 1. Save open work. Use a password-protected standard Windows account with only the permissions needed by the booth. Keep the keyboard and other input devices under operator control where possible. Confirm you can sign back into Windows and unlock booth administration before the first handoff.
