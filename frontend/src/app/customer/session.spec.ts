@@ -167,7 +167,7 @@ describe('Session page', () => {
       id: 'test-session', state: 'active', experience: 'filmstrip', started_at: date, expires_at: date, ended_at: null,
       multi_photo_plan: { experience: 'motion-study', version: 1, count: 4 },
       studio_directions: {
-        title: 'Motion Study', introduction: 'Hold each pose until the shutter.', first_countdown: 3, next_countdown: 2,
+        title: 'Motion Study', introduction: 'Hold each pose until the shutter.', first_countdown: 10, next_countdown: 2,
         prompts: ['Set your starting pose.', 'Begin the move.', 'Reach the widest part of the move.', 'Hold your final pose.'],
       },
     });

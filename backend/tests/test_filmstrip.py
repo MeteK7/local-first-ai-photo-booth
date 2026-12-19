@@ -42,7 +42,7 @@ def test_signature_strip_has_print_dimensions_and_preserves_frame_order(original
             assert max(abs(a - b) for a, b in zip(center, color, strict=True)) < 4
 
 
-def test_portrait_exif_rotation_and_safe_crop_keep_both_edges(tmp_path):
+def test_portrait_exif_rotation_fills_wide_cell_without_gutters(tmp_path):
     source = tmp_path / "phone.jpg"
     with Image.new("RGB", (180, 100), (230, 65, 40)) as image:
         image.paste((25, 75, 215), (90, 0, 180, 100))
@@ -55,8 +55,9 @@ def test_portrait_exif_rotation_and_safe_crop_keep_both_edges(tmp_path):
     with Image.open(BytesIO(render_filmstrip([source, source], plan))) as strip:
         assert strip.getpixel((x + width // 2, y + 25))[0] > 210
         assert strip.getpixel((x + width // 2, y + height - 25))[2] > 195
-        gutter = strip.getpixel((x + 20, y + height // 2))
-        assert min(gutter) > 210
+        for edge in (x + 20, x + width - 20):
+            assert strip.getpixel((edge, y + 25))[0] > 210
+            assert strip.getpixel((edge, y + height - 25))[2] > 195
     assert source.read_bytes() == original
 
 

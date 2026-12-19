@@ -79,7 +79,11 @@ export interface NewYearChoice {
   size: string;
 }
 
-export type CapturePlan = SignatureStripPlan | CreativePlan | NewYearPlan;
+export interface BirthdayPlan { experience: 'birthday'; version: 1; template: string; count: 4; name: string; }
+export interface BirthdayChoice { id: string; default_plan: BirthdayPlan; preview: string; }
+export interface MixedPlan { experience: 'mixed'; version: 1; template: 'comic-heroes'; count: 4; }
+export interface MixedChoice { id: string; default_plan: MixedPlan; preview: string; preview_width: number; preview_height: number; size: string; }
+export type CapturePlan = MixedPlan | BirthdayPlan | SignatureStripPlan | CreativePlan | NewYearPlan;
 
 export interface CaptureDirections {
   title: string;
@@ -107,6 +111,8 @@ export interface MultiPhotoCatalog {
   counts: number[];
   layouts: (CompositionGeometry & { id: StripLayout; name: string })[];
   motion_layouts?: MotionLayoutChoice[];
+  mixed?: MixedChoice[];
+  birthday?: BirthdayChoice[];
   new_year?: NewYearChoice[];
   creative?: {
     default_plan: CreativePlan;
@@ -126,6 +132,30 @@ export interface Overview {
 }
 
 export type CameraMode = 'auto' | 'nikon' | 'logitech';
+export type PrintCrop = 'start' | 'center' | 'end';
+export interface PrinterSelection {
+  mode: 'bordered' | 'borderless';
+  media: string | null;
+  quality: string | null;
+  resolution: string | null;
+  crop_x: PrintCrop;
+  crop_y: PrintCrop;
+}
+export interface PrinterCapabilities {
+  driver: string;
+  paper: string;
+  borderless: boolean;
+  media: { id: string; label: string }[];
+  quality: { id: string; label: string }[];
+  resolution: { id: string; label: string }[];
+  native_profile: boolean;
+}
+export interface PrinterSettingsView {
+  printer: string | null;
+  selection: PrinterSelection;
+  capabilities: PrinterCapabilities | null;
+  detail: string | null;
+}
 
 export interface CameraStatus {
   state: 'unavailable' | 'ready' | 'busy' | 'blocked';
@@ -187,6 +217,7 @@ export interface QRBatch {
 
 export interface PrintJob {
   id: string;
+  copies?: number;
   state: 'queued' | 'submitting' | 'submitted' | 'sent' | 'failed' | 'unknown';
   detail: string;
   messages?: UiMessage[];
@@ -203,10 +234,12 @@ export interface CreativeResult {
 }
 
 export interface CreativeTreatment {
+  variants?: { personalized_name: string; result: CreativeResult }[];
+  personalized_name?: string;
   id: string;
   name: string;
   description: string;
-  category?: 'treatment' | 'frame' | 'new-year-frame';
+  category?: 'treatment' | 'frame' | 'new-year-frame' | 'birthday-frame' | 'mixed-frame';
   result: CreativeResult | null;
   preview?: string | null;
   preview_width?: number | null;
@@ -224,7 +257,7 @@ export interface AIJob {
   state: 'queued' | 'processing' | 'completed' | 'failed' | 'interrupted' | 'canceled';
   theme_id: string;
   year?: number | null;
-  provider: 'mock' | 'gemini';
+  provider: 'mock' | 'gemini' | 'local-crowd';
   messages: UiMessage[];
   deadline_at: string;
   aspect_ratio: '3:2' | '2:3';
@@ -242,6 +275,7 @@ export interface AICatalog {
   consent_version: string;
   timeout_seconds: number;
   themes: { id: string; names: { en: string; tr: string }; thumbnail: string;
+    processing?: 'local' | 'external';
     year_selection?: { min: number; max: number; default: number } }[];
   jobs: AIJob[];
 }
@@ -281,20 +315,30 @@ export class Api {
 
   start(experience: Experience, multiPhotoPlan?: CapturePlan) {
     return firstValueFrom(this.http.post<Session>('/api/sessions', {
-      experience, multi_photo_plan: multiPhotoPlan,
+      experience, multi_photo_plan: multiPhotoPlan, locale: this.i18n.locale(),
     }));
   }
   multiPhotoCatalog() {
     return firstValueFrom(this.http.get<MultiPhotoCatalog>('/api/sessions/multi-photo-studio'));
   }
   current() { return firstValueFrom(this.http.get<Session | null>('/api/sessions/current')); }
-  finish(state: 'completed' | 'canceled') {
-    return firstValueFrom(this.http.post<Session>('/api/sessions/current/finish', { state }));
+  finish(state: 'completed' | 'canceled', finalImage?: { id: string; kind: PhotoResultKind } | null) {
+    return firstValueFrom(this.http.post<Session>('/api/sessions/current/finish', {
+      state, locale: this.i18n.locale(),
+      ...(finalImage ? { final_asset_id: finalImage.id, final_asset_kind: finalImage.kind } : {}),
+    }));
   }
   camera() { return firstValueFrom(this.http.get<CameraStatus>('/api/camera/status')); }
   cameraSettings() { return firstValueFrom(this.http.get<CameraStatus>('/api/admin/camera/settings')); }
   setCameraMode(mode: CameraMode) {
     return firstValueFrom(this.http.put<CameraStatus>('/api/admin/camera/settings', { mode }));
+  }
+  printerSettings() { return firstValueFrom(this.http.get<PrinterSettingsView>('/api/admin/printer/settings')); }
+  printerOptions(selection: PrinterSelection) {
+    return firstValueFrom(this.http.post<PrinterCapabilities>('/api/admin/printer/options', selection));
+  }
+  savePrinterSettings(selection: PrinterSelection) {
+    return firstValueFrom(this.http.put<PrinterSelection>('/api/admin/printer/settings', selection));
   }
   liveView() { return firstValueFrom(this.http.get(`${photos}/live-view`, { responseType: 'blob' })); }
   latestPhoto() { return firstValueFrom(this.http.get<Photo | null>(`${photos}/latest`)); }
@@ -302,6 +346,8 @@ export class Api {
     return firstValueFrom(this.http.post<Photo>(photos, { request_id: requestId, slot }));
   }
   filmstrip() { return firstValueFrom(this.http.get<FilmstripProgress>(`${photos}/filmstrip`)); }
+  birthdayName(name: string) { return firstValueFrom(this.http.patch<BirthdayPlan>(`${photos}/birthday`, {name})); }
+  birthdayPreview() { return firstValueFrom(this.http.post(`${photos}/birthday/preview`, {}, {responseType: 'blob'})); }
   composeFilmstrip() {
     return firstValueFrom(this.http.post<Composition>(`${photos}/filmstrip`, { locale: this.i18n.locale() }));
   }
@@ -317,17 +363,19 @@ export class Api {
     const params = { asset_id: assetId, kind };
     return firstValueFrom(this.http.get<PrintJob | null>(`${photos}/print-jobs`, { params }));
   }
-  print(assetId: string, kind: PhotoResultKind) {
+  print(assetId: string, kind: PhotoResultKind, copies = 1, previous?: PrintJob) {
     return firstValueFrom(this.http.post<PrintJob>(`${photos}/print-jobs`, {
       asset_id: assetId, kind,
+      ...(copies !== 1 ? { copies } : {}),
+      ...(previous ? { after_job_id: previous.id, confirmed_uncertain: previous.state === 'unknown' } : {}),
     }));
   }
   studio(photo: PhotoFile) {
     return firstValueFrom(this.http.get<CreativeTreatment[]>(`${photos}/creative`, { params: { asset_id: photo.id } }));
   }
-  applyTreatment(photo: PhotoFile, treatment: string) {
+  applyTreatment(photo: PhotoFile, treatment: string, name?: string) {
     return firstValueFrom(this.http.post<CreativeResult>(`${photos}/creative`, {
-      asset_id: photo.id, treatment, locale: this.i18n.locale(),
+      asset_id: photo.id, treatment, locale: this.i18n.locale(), ...(name === undefined ? {} : { name }),
     }));
   }
   prepareTreatments(photo: PhotoFile, category: NonNullable<CreativeTreatment['category']>) {
@@ -345,6 +393,7 @@ export class Api {
     return firstValueFrom(this.http.post<AIJob>(`${photos}/ai`, {
       asset_id: photo.id, theme_id: themeId, request_id: requestId,
       consent: true, consent_version: consentVersion, consent_provider: consentProvider, output_format: outputFormat,
+      locale: this.i18n.locale(),
       ...(year === undefined ? {} : { year }),
     }).pipe(timeout(8000)));
   }
@@ -372,6 +421,9 @@ export class Api {
   setDeveloper(enabled: boolean, real_printing?: boolean) {
     return firstValueFrom(this.http.put<DeveloperAdmin>('/api/admin/developer', { enabled, real_printing }));
   }
+  resetLiveTestQuota() {
+    return firstValueFrom(this.http.post<DeveloperAdmin>('/api/admin/developer/live-quota/reset', {}));
+  }
   testPhotoSources() { return firstValueFrom(this.http.get<TestPhotoSources>('/api/sessions/current/developer/photos')); }
   chooseTestPhoto(source: 'previous' | 'sample', id: string, requestId: string) {
     return firstValueFrom(this.http.post<Photo>('/api/sessions/current/developer/photos', {
@@ -390,7 +442,7 @@ export interface DeveloperStatus {
 }
 export interface DeveloperAdmin extends DeveloperStatus {
   active_session: boolean; real_printing: boolean; delay: number; outcome: string; allow_live: boolean;
-  live_daily_cap: number; replay_entries: number; samples_folder: string; prints_folder: string;
+  live_daily_cap: number; live_daily_remaining: number; replay_entries: number; samples_folder: string; prints_folder: string;
   replay_results: { id: string; theme: string; model: string; prompt_version: string }[];
 }
 export interface TestPhotoSources {

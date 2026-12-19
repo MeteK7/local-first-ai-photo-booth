@@ -6,7 +6,7 @@
 .multi-photo-header { flex-shrink: 0; }
 .multi-photo-header h1 { margin: 0; font-size: clamp(1.4rem, 2.2vw, 2rem); line-height: 1.2; }
 .multi-photo-selection .multi-photo-collections {
-  display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); grid-template-rows: auto; gap: 12px;
+  display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 4fr); grid-template-rows: auto; gap: 12px;
   flex-shrink: 0;
 }
 .multi-photo-selection .multi-photo-collection { grid-row: auto; grid-template-rows: auto minmax(80px, auto); gap: 7px; }
@@ -14,7 +14,9 @@
   grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
   grid-template-rows: auto minmax(56px, auto);
 }
-.multi-photo-collections:not(:has(.multi-new-year-collection)) { grid-template-columns: minmax(0, 1fr); }
+.multi-photo-selection .multi-photo-collections:not(:has(.multi-birthday-collection)) { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); }
+.multi-photo-selection .multi-photo-collections:not(:has(.multi-new-year-collection)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.multi-photo-selection .multi-photo-collections:not(:has(.multi-new-year-collection, .multi-birthday-collection)) { grid-template-columns: minmax(0, 1fr); }
 .multi-photo-collection > button { min-inline-size: 0; font-size: .92rem; text-wrap: balance; }
 .multi-photo-collections .new-year-frame-button { min-block-size: 80px; }
 .multi-photo-catalog {
@@ -53,9 +55,17 @@
   .multi-photo-stage { flex: 1 1 0; block-size: auto; min-block-size: 0; }
 }
 @media (max-width: 600px) {
-  .multi-photo-selection .multi-photo-collections { grid-template-columns: minmax(0, 1fr); }
+  .multi-photo-selection .multi-photo-collections,
+  .multi-photo-selection .multi-photo-collections:not(:has(.multi-birthday-collection)),
+  .multi-photo-selection .multi-photo-collections:not(:has(.multi-new-year-collection)) { grid-template-columns: minmax(0, 1fr); }
   .multi-photo-catalog .multi-new-year-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .multi-photo-thumbnail { block-size: 150px; }
   .multi-photo-actions :is(a, button) { padding-inline: 8px; font-size: .92rem; }
   .multi-photo-stage { min-block-size: 300px; }
+}
+
+@media (min-width: 601px) {
+  .multi-photo-selection .multi-photo-collections:has(.multi-mixed-collection):has(.multi-birthday-collection):has(.multi-new-year-collection) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr);
+  }
 }

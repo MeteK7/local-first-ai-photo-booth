@@ -121,7 +121,7 @@ def test_consent_ownership_idempotency_async_selected_input_and_existing_deliver
         cfg.printer_name = "mock-printer"
         monkeypatch.setattr(printing, "printer_configured", lambda _: True)
         sent = []
-        def spool(job, path, layout):
+        def spool(job, path, layout, settings=None):
             sent.append(path.read_bytes())
             return printing.SpoolResult(printing.PrintState.SENT, "Printed")
         monkeypatch.setattr(printing, "windows_job", spool)
@@ -366,7 +366,8 @@ def test_daily_api_cap_also_blocks_an_automatic_retry(booth, monkeypatch):
         queued = client.post(URL, json=body(photo_id), headers=HEADERS).json()
         with app.state.db() as db:
             actual_calls = db.scalar(select(func.count()).select_from(AIUsage).where(
-                AIUsage.started_at >= usage_day(app.state.settings, datetime.now(UTC)), AIUsage.is_test.is_(False))) or 0
+                AIUsage.started_at >= usage_day(app.state.settings, datetime.now(UTC)), AIUsage.is_test.is_(False),
+                AIUsage.provider != "local-crowd")) or 0
         app.state.settings.ai_max_generations_per_day = actual_calls + 1
         drain(app)
         assert len(calls) == 1

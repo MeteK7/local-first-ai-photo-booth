@@ -153,14 +153,17 @@ def public_status(request: Request):
 
 @router.get("/api/admin/developer")
 def admin_status(request: Request, booth_admin: str | None = Cookie(default=None)):
+    settings = request.app.state.settings
     with request.app.state.db() as db:
         require_admin(db, booth_admin)
-        from app.ai_photos import AIJob
+        from app.ai_photos import AIJob, live_test_count
+        live_remaining = max(0, settings.developer_live_daily_cap - live_test_count(
+            db, settings, datetime.now(UTC), reservations=True))
         results = [{"id": job.id, "theme": job.template_id, "model": job.model, "prompt_version": job.prompt_version}
                    for job in db.scalars(select(AIJob).where(AIJob.provider == "gemini", AIJob.sends_photo,
                        AIJob.state == "completed").order_by(AIJob.created_at.desc()).limit(30))]
-    settings = request.app.state.settings
-    return {**request.app.state.developer.view(), "replay_entries": len(ReplayStore(settings).entries()),
+    return {**request.app.state.developer.view(), "live_daily_remaining": live_remaining,
+            "replay_entries": len(ReplayStore(settings).entries()),
             "replay_results": results, "samples_folder": str(settings.developer_samples_dir or settings.data_root / "developer-samples"),
             "prints_folder": str(settings.data_root / "test-prints")}
 
@@ -175,6 +178,17 @@ def switch(body: SwitchRequest, request: Request, booth_admin: str | None = Cook
     with request.app.state.db() as db:
         require_admin(db, booth_admin)
     request.app.state.developer.switch(body.enabled, body.real_printing)
+    return admin_status(request, booth_admin)
+
+
+@router.post("/api/admin/developer/live-quota/reset")
+def reset_live_quota(request: Request, booth_admin: str | None = Cookie(default=None)):
+    from app.ai_photos import DeveloperLiveQuotaReset, quota_lock
+
+    with request.app.state.db.begin() as db:
+        admin = require_admin(db, booth_admin)
+        quota_lock(db)
+        db.add(DeveloperLiveQuotaReset(reset_at=datetime.now(UTC), admin_user_id=admin.id))
     return admin_status(request, booth_admin)
 
 
@@ -296,7 +310,7 @@ def save_replay(job_id: UUID, request: Request, booth_admin: str | None = Cookie
             image = asset_path(settings.data_root, "ai-generated", job.id).read_bytes()
         except (OSError, ValueError, AIFailure):
             raise LocalizedError(404, "developer.photoMissing") from None
-        key, metadata = ReplayStore.identity(photo, job.template_id, job.model, job.prompt, job.prompt_version, job.aspect_ratio, job.image_size)
+        key, metadata = ReplayStore.identity(photo, job.template_id, job.model, job.prompt, job.prompt_version, job.aspect_ratio, job.image_size, job.reference_sha256)
     ReplayStore(settings).save(key, metadata, image)
     return {"key": key}
 

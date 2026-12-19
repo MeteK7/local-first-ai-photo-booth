@@ -20,8 +20,10 @@ class CameraSelection(BaseModel):
 
 
 class CameraManager:
-    def __init__(self, enabled: bool, data_root: Path, ffmpeg_path="ffmpeg"):
-        self.devices = {kind: Camera(enabled, kind, ffmpeg_path) for kind in MODELS}
+    def __init__(self, enabled: bool, data_root: Path, ffmpeg_path="ffmpeg", *,
+                 logitech_device: str | None = None):
+        self.devices = {kind: Camera(enabled, kind, ffmpeg_path, logitech_device=logitech_device)
+                        for kind in MODELS}
         self.enabled = all(device.enabled for device in self.devices.values())
         self.settings_path = data_root / "camera-settings.json"
         try:

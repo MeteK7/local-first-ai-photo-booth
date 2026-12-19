@@ -15,7 +15,12 @@ import { I18n, UiMessage } from '../shared/i18n';
       @if (data.active_session) { <p>{{ i18n.text('developer.activeSession') }}</p> }
       @if (data.enabled && data.expires_at) { <p>{{ i18n.text('developer.expires', { time: i18n.date(data.expires_at, 'short') }) }}</p> }
       @if (data.pending_off) { <p>{{ i18n.text('developer.pendingOff') }}</p> }
-      @if (data.mode === 'live' || data.allow_live) { <p>{{ i18n.text('developer.liveWarning', { count: data.live_daily_cap }) }}</p> }
+      @if (data.mode === 'live' || data.allow_live) {
+        <p>{{ i18n.text('developer.liveWarning', { count: data.live_daily_cap }) }}</p>
+        <p>{{ i18n.text('developer.liveRemaining', { count: data.live_daily_remaining }) }}</p>
+        <div class="actions"><button type="button" class="secondary" [disabled]="busy() || data.live_daily_remaining >= data.live_daily_cap" (click)="resetLiveQuota()">{{ i18n.text('developer.resetLiveQuota') }}</button></div>
+        <p>{{ i18n.text('developer.resetLiveQuotaHelp') }}</p>
+      }
       <label><input type="checkbox" [checked]="data.real_printing" [disabled]="busy() || !data.enabled || data.active_session" (change)="printing($event)">{{ i18n.text('developer.realPrinting') }}</label>
       <p class="folder">{{ i18n.text('developer.samplesFolder') }}: {{ data.samples_folder }}</p>
       <p class="folder">{{ i18n.text('developer.printsFolder') }}: {{ data.prints_folder }}</p>
@@ -51,9 +56,10 @@ export class DeveloperSettings implements OnInit, OnDestroy {
   printing(event: Event): void { void this.update(() => this.api.setDeveloper(this.state()!.enabled, (event.target as HTMLInputElement).checked)); }
   save(): void { void this.update(() => this.api.saveReplay(this.selected)); }
   clear(): void { void this.update(() => this.api.clearReplay()); }
-  private async update(action: () => Promise<unknown>): Promise<void> {
+  resetLiveQuota(): void { void this.update(() => this.api.resetLiveTestQuota(), 'developer.liveQuotaReset'); }
+  private async update(action: () => Promise<unknown>, notice = 'developer.saved'): Promise<void> {
     if (this.busy()) return; this.busy.set(true); this.error.set(null); this.notice.set('');
-    try { await action(); this.notice.set(this.i18n.text('developer.saved')); }
+    try { await action(); this.notice.set(this.i18n.text(notice)); }
     catch (error) { this.error.set(message(error, 'developer.unavailable')); }
     finally { await this.refresh(); await this.developer.refresh(); this.busy.set(false); }
   }

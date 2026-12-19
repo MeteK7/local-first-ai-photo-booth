@@ -48,7 +48,8 @@ class CameraFailure(Exception):
         self.status = status
 
 
-def camera_worker(connection, kind: CameraKind = "nikon", ffmpeg_path: str = "ffmpeg") -> None:
+def camera_worker(connection, kind: CameraKind = "nikon", ffmpeg_path: str = "ffmpeg",
+                  logitech_device: str | None = None) -> None:
     adapter = None
     try:
         if kind == "nikon":
@@ -56,7 +57,7 @@ def camera_worker(connection, kind: CameraKind = "nikon", ffmpeg_path: str = "ff
             adapter = NikonD5600()
         else:
             from app.camera_logitech import LogitechC270
-            adapter = LogitechC270(ffmpeg_path)
+            adapter = LogitechC270(ffmpeg_path, device=logitech_device)
         while True:
             adapter.stop_idle_preview()
             if not connection.poll(1):
@@ -97,10 +98,12 @@ def camera_worker(connection, kind: CameraKind = "nikon", ffmpeg_path: str = "ff
 
 
 class Camera:
-    def __init__(self, enabled: bool, kind: CameraKind = "nikon", ffmpeg_path: str = "ffmpeg"):
+    def __init__(self, enabled: bool, kind: CameraKind = "nikon", ffmpeg_path: str = "ffmpeg", *,
+                 logitech_device: str | None = None):
         self.enabled = enabled and sys.platform == "win32"
         self.kind = kind
         self.ffmpeg_path = ffmpeg_path
+        self.logitech_device = logitech_device
         self.lock = Lock()
         self.context = mp.get_context("spawn")
         self.connection = None
@@ -136,8 +139,11 @@ class Camera:
             if not self.process or not self.process.is_alive():
                 self._stop(graceful=False)
                 local, remote = self.context.Pipe()
-                process = self.context.Process(target=camera_worker,
-                                               args=(remote, self.kind, self.ffmpeg_path), daemon=True)
+                process = self.context.Process(
+                    target=camera_worker,
+                    args=(remote, self.kind, self.ffmpeg_path, self.logitech_device),
+                    daemon=True,
+                )
                 try:
                     process.start()
                 except OSError:

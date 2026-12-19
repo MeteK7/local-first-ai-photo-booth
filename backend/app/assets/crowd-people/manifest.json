@@ -1,0 +1,10 @@
+{
+  "generator": "built-in image_gen",
+  "prompt": "Use case: photorealistic-natural. Asset type: reusable photographic crowd rendering sprite atlas for a photo booth. Create exactly 24 separate full-body fictional adult people in a perfectly regular 6-column by 4-row contact sheet on genuine transparent background. Every cell contains one isolated person with large transparent gaps and nothing touching adjacent cells. All figures are seen from the SAME distant oblique aerial camera, looking down at 55 degrees above horizontal ground (35 degrees from vertical), using a long lens: see crowns, shoulders, clothed torsos and legs with natural foreshortening. No fully overhead view. People stand on the same imagined level ground; complete head to both shoes visible, no ground or cast shadow rendered. Natural relaxed standing and small walking poses, balanced arms, no outstretched arms, no props. Diverse fictional men and women, varied ages, skin tones, hairstyles and ordinary casual outfits. Rotate body orientations independently through front, three-quarter, side and back views while keeping camera elevation and apparent physical size consistent. Mostly plain shirts, sweaters or jackets and ordinary trousers, a balanced mix of light beige/cream clothing, charcoal/navy clothing, muted blue, olive, rust and burgundy. Realistic photographic anatomy, fabric weave, folds, natural hair and small realistic faces; soft neutral daylight. Each figure should look like a real person photographed from a high aerial position, never a toy, doll, game character, drawing or clay model. Uniform imaginary adult height around 1.7m in every cell. High detail sharp outlines and true alpha cutout, no halo, no floor, no vignette, no text, no grid lines, no watermarks.",
+  "original_path": "C:/Users/MeteK/.codex/generated_images/01a271eb-450b-7332-a125-7bdfa87c2fdc/exec-30d9f8b1-27b0-4a67-89d4-5fce513da847.png",
+  "grid": [
+    6,
+    4
+  ],
+  "camera_elevation_degrees": 55
+}

@@ -147,7 +147,17 @@ describe('AI photography additional path', () => {
     component.open();
     fixture.detectChanges();
     expect(component.mode()).toBe('consent');
-    expect(fixture.nativeElement.textContent).toContain('nothing leaves this booth');
+    expect(fixture.nativeElement.querySelector('.consent-copy p')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.consent-photograph figcaption')).toBeNull();
+    const dialog = fixture.nativeElement.querySelector('.privacy-notice') as HTMLDialogElement;
+    expect(dialog.open).toBe(false);
+    fixture.nativeElement.querySelector('.privacy-notice-link').click(); fixture.detectChanges();
+    expect(dialog.open).toBe(true);
+    expect(dialog.textContent).toContain('nothing leaves this booth');
+    expect(component.consented()).toBe(false);
+    dialog.querySelector('button')!.click(); fixture.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(component.consented()).toBe(false);
     component.continue();
     await component.generate();
     expect(component.mode()).toBe('consent');
@@ -164,10 +174,15 @@ describe('AI photography additional path', () => {
     const { fixture, http, component } = await setup({ ...catalog, provider: 'gemini' });
     component.open();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('55 days');
-    expect(fixture.nativeElement.textContent).toContain("Google's Gemini");
+    expect(fixture.nativeElement.querySelector('.consent-copy').textContent).not.toContain('55 days');
+    fixture.nativeElement.querySelector('.privacy-notice-link').click(); fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('.privacy-notice') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(dialog.textContent).toContain('55 days');
+    expect(dialog.textContent).toContain("Google's Gemini");
     const notice = Array.from(fixture.nativeElement.querySelectorAll('.consent-notice p') as NodeListOf<HTMLElement>).map(paragraph => paragraph.textContent!.trim()).join(' ');
     expect(notice).toBe(TestBed.inject(I18n).text('ai.consentText'));
+    dialog.querySelector('button')!.click();
     component.consented.set(true);
     component.continue();
     fixture.detectChanges();
@@ -179,6 +194,83 @@ describe('AI photography additional path', () => {
     http.expectNone(request => request.method === 'POST');
     http.verify();
     fixture.destroy();
+  });
+
+  it('localizes the full notice separately from consent and preserves a checked choice when it is reopened', async () => {
+    const { fixture, http, component } = await setup({ ...catalog, provider: 'gemini' });
+    component.open(); fixture.detectChanges();
+    const checkbox = fixture.nativeElement.querySelector('.consent-check input') as HTMLInputElement;
+    checkbox.click(); fixture.detectChanges();
+    expect(component.consented()).toBe(true);
+    fixture.nativeElement.querySelector('.privacy-notice-link').click(); fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('.privacy-notice') as HTMLDialogElement;
+    TestBed.inject(I18n).select('tr'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.privacy-notice-link').textContent).toBe('Yapay zekâ aydınlatma metnini okuyun');
+    expect(fixture.nativeElement.querySelector('.consent-check').textContent.trim()).toBe('Seçtiğim fotoğrafın yapay zekâ ile işlenmesine açık rıza veriyorum.');
+    const notice = Array.from(dialog.querySelectorAll('.consent-notice p')).map(p => p.textContent!.trim()).join(' ');
+    expect(notice).toBe(TestBed.inject(I18n).text('ai.consentText'));
+    expect(dialog.textContent).toContain('55 gün');
+    expect(dialog.textContent).toContain('Türkiye dışında');
+    expect(dialog.textContent).toContain('işletmeci silene kadar');
+    expect(dialog.querySelector('button')!.textContent).toBe('Kapat');
+    dialog.querySelector('button')!.click(); fixture.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(component.consented()).toBe(true);
+    expect(component.mode()).toBe('consent');
+    http.expectNone(request => request.method === 'POST');
+    http.verify(); fixture.destroy();
+  });
+
+  for (const testNotice of ['developer.simulateNotice', 'developer.replayNotice', 'developer.replayFallback']) {
+    it(`keeps the existing ${testNotice} disclosure inside the privacy notice`, async () => {
+      const { fixture, http, component } = await setup({ ...catalog,
+        provider: testNotice === 'developer.replayFallback' ? 'gemini' : 'mock', test_notice: testNotice });
+      component.open(); fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.consent-copy p')).toBeNull();
+      fixture.nativeElement.querySelector('.privacy-notice-link').click(); fixture.detectChanges();
+      const dialog = fixture.nativeElement.querySelector('.privacy-notice') as HTMLDialogElement;
+      expect(dialog.open).toBe(true);
+      expect(dialog.textContent).toContain(TestBed.inject(I18n).text(testNotice));
+      expect(component.consented()).toBe(false);
+      http.expectNone(request => request.method === 'POST');
+      http.verify(); fixture.destroy();
+    });
+  }
+
+  it('queues Coffee Cup Adventure through the existing consent and photo workflow', async () => {
+    const { fixture, http, component } = await setup({ ...catalog, themes: [...catalog.themes,
+      { id: 'coffee-adventure', names: { en: 'Coffee Cup Adventure', tr: 'Kahve Fincanı Macerası' },
+        thumbnail: '/coffee-adventure.svg' },
+    ] });
+    TestBed.inject(I18n).select('tr');
+    component.open(); component.consented.set(true); component.continue();
+    component.themeId.set('coffee-adventure'); component.format.set('2:3');
+    expect(component.canGenerate()).toBe(true);
+    const pending = component.generate();
+    const generation = http.expectOne(`${base}/ai`);
+    expect(generation.request.body).toMatchObject({ asset_id: photo.id, theme_id: 'coffee-adventure',
+      locale: 'tr', output_format: '2:3', consent: true, consent_provider: 'mock', consent_version: 'current-notice' });
+    expect(generation.request.body.year).toBeUndefined();
+    generation.flush({ id: 'coffee-job', kind: 'effect', state: 'queued', theme_id: 'coffee-adventure',
+      provider: 'mock', messages: [], aspect_ratio: '2:3', deadline_at: new Date(Date.now() + 120000).toISOString() });
+    await pending;
+    expect(component.pending()).toBe(true);
+    http.verify(); fixture.destroy();
+  });
+
+  it('sends the selected application language for Limited Edition packaging', async () => {
+    const { fixture, http, component } = await setup();
+    component.catalog.set({ ...catalog, themes: [{ id: 'limited-edition',
+      names: { en: 'Limited Edition', tr: 'Sınırlı Üretim' }, thumbnail: '/limited-edition.svg' }] });
+    TestBed.inject(I18n).select('tr');
+    component.open(); component.consented.set(true); component.continue();
+    component.themeId.set('limited-edition'); component.format.set('3:2');
+    const pending = component.generate();
+    const generation = http.expectOne(`${base}/ai`);
+    expect(generation.request.body).toMatchObject({ theme_id: 'limited-edition', locale: 'tr', output_format: '3:2' });
+    generation.flush({ id: 'collectible-job', kind: 'effect', state: 'queued', theme_id: 'limited-edition',
+      provider: 'mock', messages: [], aspect_ratio: '3:2', deadline_at: new Date(Date.now() + 120000).toISOString() });
+    await pending; fixture.destroy();
   });
 
   it('queues the selected photo with consent, uses a bounded wait and allows returning to Classic', async () => {
@@ -269,8 +361,10 @@ describe('AI photography additional path', () => {
       deadline_at: new Date().toISOString(), aspect_ratio: '3:2', messages: [] };
     const { fixture, http, component } = await setup({ ...catalog, jobs: [job] });
     component.open(); fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No new photo is sent at this step.');
-    expect(fixture.nativeElement.textContent).not.toContain('Your photo has not been sent to Google.');
+    fixture.nativeElement.querySelector('.privacy-notice-link').click(); fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('.privacy-notice') as HTMLDialogElement;
+    expect(dialog.textContent).toContain('No new photo is sent at this step.');
+    expect(dialog.textContent).not.toContain('Your photo has not been sent to Google.');
     http.expectNone(request => request.method === 'POST');
     http.verify(); fixture.destroy();
   });
@@ -318,13 +412,14 @@ describe('AI photography additional path', () => {
     component.open(); fixture.detectChanges();
     const checkbox = fixture.nativeElement.querySelector('input[type=checkbox]') as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
+    expect(fixture.nativeElement.querySelector('.consent-check').textContent.trim()).toBe('I consent to the AI processing of my selected photo.');
     expect(fixture.nativeElement.querySelector('.consent-actions .entry-primary').disabled).toBe(true);
     checkbox.checked = true; checkbox.dispatchEvent(new Event('change', { bubbles: true }));
     await fixture.whenStable(); fixture.detectChanges();
     expect(component.consented()).toBe(true);
     TestBed.inject(I18n).select('tr'); fixture.detectChanges();
     expect(checkbox.checked).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('Fotoğrafınız Google');
+    expect(fixture.nativeElement.querySelector('.consent-check').textContent.trim()).toBe('Seçtiğim fotoğrafın yapay zekâ ile işlenmesine açık rıza veriyorum.');
     (fixture.nativeElement.querySelector('.consent-actions .entry-primary') as HTMLButtonElement).click();
     await fixture.whenStable(); fixture.detectChanges();
     expect(component.mode()).toBe('themes');
@@ -383,7 +478,9 @@ describe('AI photography additional path', () => {
     http.expectOne(request => request.url.endsWith('/print-jobs')).flush(null);
     await fixture.whenStable(); fixture.detectChanges();
     expect(component.showLookbook()).toBe(false);
-    expect(fixture.nativeElement.querySelector('.ai-panel .ai-themes, .ai-panel select')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.ai-panel .ai-themes')).toBeNull();
+    // The existing print-copy selector is valid; obsolete theme selectors are not.
+    expect(Array.from(fixture.nativeElement.querySelectorAll('.ai-panel select') as NodeListOf<HTMLSelectElement>).filter(select => !select.closest('app-photo-print'))).toHaveLength(0);
     expect(fixture.nativeElement.querySelector('#ai-themes-title')).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('Explore theme gallery');
     const regenerate = Array.from(fixture.nativeElement.querySelectorAll('.ai-panel button') as NodeListOf<HTMLButtonElement>).find(button => button.textContent?.includes('Create another AI photo'))!;

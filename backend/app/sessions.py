@@ -1,10 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
-from sqlalchemy import CheckConstraint, DateTime, String, select
+from sqlalchemy import CheckConstraint, DateTime, Index, String, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,10 +16,11 @@ from app.i18n import DEFAULT_LOCALE, Locale, translate
 from app.i18n import LocalizedError
 from app.motion_study import MOTION_DESIGNS, motion_preview
 from app.multi_photo import (
-    DEFAULT_PLAN, LEGACY_STRIP_FILENAME, MAX_FRAMES, MIN_FRAMES, BetweenFramesPlan, CaptureDirections, CapturePlan,
-    MiniScenePlan, MotionStudyLayout, MotionStudyPlan, NewYearPlan, NewYearTemplate, SignatureStripPlan,
+    BirthdayPlan, DEFAULT_PLAN, LEGACY_STRIP_FILENAME, MAX_FRAMES, MIN_FRAMES, BetweenFramesPlan, CaptureDirections, CapturePlan,
+    MixedPlan, MiniScenePlan, MotionStudyLayout, MotionStudyPlan, NewYearPlan, NewYearTemplate, SignatureStripPlan,
     StripLayout, TimeSculpturePlan, capture_directions,
 )
+from app.birthday import TEMPLATES as BIRTHDAY_TEMPLATES
 from app.new_year_multi import new_year_preview, preview_size, print_size as new_year_print_size
 from app.security import issue_token, token_digest
 
@@ -46,6 +48,7 @@ class BoothSession(Base):
         CheckConstraint("(state = 'active') = (ended_at IS NULL)", name="session_end"),
         CheckConstraint("experience IN ('single', 'filmstrip')", name="session_experience"),
         CheckConstraint("multi_photo_plan IS NULL OR experience = 'filmstrip'", name="session_multi_photo_plan"),
+        Index("ix_customer_sessions_started_id", "started_at", "id", postgresql_where=text("is_test = false")),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -58,6 +61,11 @@ class BoothSession(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_test: Mapped[bool] = mapped_column(server_default="false")
     test_config: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    # Null on older rows: absence of historical activity must not imply zero.
+    reporting_version: Mapped[int | None]
+    interface_locale: Mapped[str | None] = mapped_column(String(2))
+    final_asset_id: Mapped[UUID | None]
+    final_asset_kind: Mapped[str | None] = mapped_column(String(16))
 
     def capture_plan(self) -> CapturePlan:
         return DEFAULT_PLAN if self.multi_photo_plan is None else PLAN_ADAPTER.validate_python(self.multi_photo_plan)
@@ -95,11 +103,21 @@ class SessionView(BaseModel):
 
 class FinishRequest(BaseModel):
     state: State
+    locale: Locale | None = None
+    final_asset_id: UUID | None = None
+    final_asset_kind: Literal["original", "filmstrip", "effect", "creative"] | None = None
+
+    @model_validator(mode="after")
+    def paired_asset(self):
+        if (self.final_asset_id is None) != (self.final_asset_kind is None):
+            raise ValueError("A final image needs both an ID and a kind")
+        return self
 
 
 class StartRequest(BaseModel):
     experience: Experience = Experience.SINGLE
     multi_photo_plan: CapturePlan | None = None
+    locale: Locale | None = None
 
     @model_validator(mode="after")
     def validate_experience(self):
@@ -141,16 +159,18 @@ def multi_photo_studio(request: Request):
     return {
         "default_plan": DEFAULT_PLAN,
         "counts": list(range(MIN_FRAMES, MAX_FRAMES + 1)),
+        "birthday": [{"id": t, "default_plan": BirthdayPlan(template=t), "preview": f"/api/sessions/multi-photo-studio/birthday/{t}/preview"} for t in BIRTHDAY_TEMPLATES],
+        "mixed": [{"id": "comic-heroes", "default_plan": MixedPlan(), "preview": "/api/sessions/multi-photo-studio/mixed/comic-heroes/preview", "preview_width": 480, "preview_height": 720, "size": "4 × 6 in"}],
         "new_year": [
             {"id": template, "default_plan": NewYearPlan(template=template, count=template.count),
-             "preview": f"/api/sessions/multi-photo-studio/new-year/{template}/preview",
+             "preview": f"/api/sessions/multi-photo-studio/new-year/{template}/preview?v=10",
              "size": "6 × 4 in" if new_year_print_size(template)[0] > new_year_print_size(template)[1] else "4 × 6 in",
              "preview_width": preview_size(template)[0], "preview_height": preview_size(template)[1]}
             for template in NewYearTemplate
         ],
         "motion_layouts": [
             {"id": layout, "name": design.name, "description": design.description, "counts": layout.counts,
-             "previews": {count: f"/api/sessions/multi-photo-studio/motion-study/{layout}/{count}/preview"
+             "previews": {count: f"/api/sessions/multi-photo-studio/motion-study/{layout}/{count}/preview?v=10"
                           for count in layout.counts}}
             for layout, design in MOTION_DESIGNS.items()
         ],
@@ -226,6 +246,7 @@ def start(request: Request, response: Response, body: StartRequest | None = None
             experience=body.experience if body is not None else Experience.SINGLE,
             multi_photo_plan=plan.model_dump(mode="json") if plan is not None else None,
             is_test=test_config is not None, test_config=test_config,
+            reporting_version=1, interface_locale=body.locale if body else None,
         )
         db.add(session)
         db.flush()
@@ -248,6 +269,14 @@ def finish(body: FinishRequest, request: Request, response: Response,
         session = active_session(db, booth_customer, now, lock=True)
         if session is None:
             raise HTTPException(404, "There is no active session.")
+        if body.final_asset_id is not None:
+            from app.results import require_owned_result
+            require_owned_result(db, session.id, body.final_asset_id, body.final_asset_kind)
+            from app.session_operations import remember_final_image
+            remember_final_image(db, session.id, body.final_asset_kind, body.final_asset_id)
+            session.final_asset_id, session.final_asset_kind = body.final_asset_id, body.final_asset_kind
+        if body.locale is not None:
+            session.interface_locale = body.locale
         session.finish(body.state, now)
         if body.state == State.CANCELED:
             session.cloud_deletion_pending = request.app.state.qr_delivery.queue_cancellation(db, session.id)
@@ -257,3 +286,21 @@ def finish(body: FinishRequest, request: Request, response: Response,
     if body.state == State.CANCELED:
         request.app.state.qr_delivery.wake.set()
     return result
+
+
+@router.get("/multi-photo-studio/birthday/{template}/preview")
+def birthday_sample(template: str, name: str = ""):
+    from app.birthday import sample
+    try:
+        plan = BirthdayPlan(template=template, name=name)
+    except ValueError:
+        raise HTTPException(422, "Invalid birthday personalization") from None
+    return Response(sample(plan), media_type="image/jpeg", headers={"Cache-Control":"no-store"})
+
+
+@router.get("/multi-photo-studio/mixed/{template}/preview")
+def preview_mixed(template: str):
+    if template != "comic-heroes":
+        raise HTTPException(404, "This Mixed template is unavailable.")
+    from app.mixed_multi import mixed_preview
+    return Response(mixed_preview(), media_type="image/jpeg")

@@ -60,7 +60,7 @@ def test_compositions_fit_photo_paper_and_strip_camera_metadata(size, orientatio
                             or (CATALOG[name].category == "frame" and name.endswith("-portrait")))
                 if name == "hazar-station-portrait":
                     expected = (1056, 1429)
-                elif CATALOG[name].category == "new-year-frame":
+                elif CATALOG[name].category in ("new-year-frame", "birthday-frame", "mixed-frame"):
                     with Image.open(ARTWORK / f"{name}.png") as artwork:
                         expected = artwork.size
                 else:
@@ -297,10 +297,10 @@ def test_detail_crops_are_distinct_and_inside_original():
 
 def test_parallel_changes_real_detail_and_film_grain_is_repeatable():
     original = sample((320, 480))
-    parallel = render("parallel-portrait", 1, original, SEED)
+    parallel = render("parallel-portrait", CATALOG["parallel-portrait"].version, original, SEED)
     with Image.open(BytesIO(parallel)) as image:
         with image.crop((68, 200, 848, 916)) as left, image.crop((902, 200, 1682, 916)) as right:
             assert ImageChops.difference(left, right).getbbox() == (0, 0, 780, 716)
-    first = render("film-frame", 1, original, SEED)
-    assert first == render("film-frame", 1, original, SEED)
-    assert first != render("film-frame", 1, original, UUID(int=3))
+    first = render("film-frame", CATALOG["film-frame"].version, original, SEED)
+    assert first == render("film-frame", CATALOG["film-frame"].version, original, SEED)
+    assert first != render("film-frame", CATALOG["film-frame"].version, original, UUID(int=3))

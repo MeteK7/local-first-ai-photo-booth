@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     frontend_dir: Path = ROOT / "frontend/dist/photo-booth/browser"
     camera_enabled: bool = True
     camera_ffmpeg_path: str = "ffmpeg"
+    camera_logitech_device: str | None = None
     time_sculpture_enabled: bool = False
     download_bind: IPv4Interface | None = None
     download_port: int = Field(default=8001, ge=1, le=65535)
@@ -38,6 +39,7 @@ class Settings(BaseSettings):
     ai_provider: Literal["auto", "mock", "gemini"] = "auto"
     ai_mock_preview: bool = False
     ai_model: str = "gemini-nano-banana-2.1"
+    crowd_local_renderer: bool = False
     ai_max_generations_per_session: int = Field(default=3, ge=0, le=20)
     ai_max_generations_per_day: int = Field(default=100, ge=0)
     ai_max_attempts: int = Field(default=2, ge=1, le=3)

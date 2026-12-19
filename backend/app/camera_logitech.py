@@ -52,8 +52,9 @@ class ProcessJob:
 
 
 class LogitechC270:
-    def __init__(self, ffmpeg_path="ffmpeg"):
+    def __init__(self, ffmpeg_path="ffmpeg", *, device: str | None = None):
         self.ffmpeg_path = ffmpeg_path
+        self.device = device or MODEL
         self.process = None
         self.job = None
         self.reader = None
@@ -75,7 +76,7 @@ class LogitechC270:
             self.process = subprocess.Popen([
                 executable, "-hide_banner", "-loglevel", "error", "-nostdin",
                 "-f", "dshow", "-rtbufsize", "16M", "-video_size", "1280x720",
-                "-framerate", "10", "-i", f"video={MODEL}", "-an",
+                "-framerate", "10", "-i", f"video={self.device}", "-an",
                 "-c:v", "mjpeg", "-q:v", "2", "-threads", "1",
                 "-f", "image2pipe", "-flush_packets", "1", "pipe:1",
             ], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

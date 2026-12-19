@@ -1,5 +1,6 @@
 import json
 import os
+from io import BytesIO
 from types import SimpleNamespace
 
 import httpx
@@ -8,6 +9,39 @@ import pytest
 from app.config import Settings
 from app.delivery import DeliveryFailure
 from app.drive_delivery import DriveConnection, GoogleDriveStorage, TokenVault
+
+
+def test_resumable_drive_upload_continues_after_308_without_location(monkeypatch):
+    import httplib2
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.http import MediaIoBaseUpload
+    from app.drive_delivery import build_service
+
+    calls = []
+    chunk_size = 256 * 1024
+    content = b"a" * chunk_size + b"last"
+    responses = iter([
+        ({"status": "200", "location": "http://127.0.0.1/transfer"}, b""),
+        ({"status": "308", "range": f"bytes=0-{chunk_size - 1}"}, b""),
+        ({"status": "200", "content-type": "application/json"}, b'{"id":"test-file"}'),
+    ])
+
+    def respond(_transport, _connection, _uri, method, body, headers):
+        calls.append((method, headers.get("content-range")))
+        response, data = next(responses)
+        return httplib2.Response(response), data
+
+    monkeypatch.setattr(httplib2.Http, "_conn_request", respond)
+    with build_service(Credentials(token="test-token")) as service:
+        request = service.files().create(body={"name": "test.jpg"}, fields="id",
+            media_body=MediaIoBaseUpload(BytesIO(content), mimetype="image/jpeg", chunksize=chunk_size, resumable=True))
+        request.uri = "http://127.0.0.1/upload"
+        assert request.execute(num_retries=0) == {"id": "test-file"}
+    assert calls == [
+        ("POST", None),
+        ("PUT", f"bytes 0-{chunk_size - 1}/{len(content)}"),
+        ("PUT", f"bytes {chunk_size}-{len(content) - 1}/{len(content)}"),
+    ]
 
 
 def test_tokens_are_round_tripped_without_plaintext_on_windows(tmp_path):

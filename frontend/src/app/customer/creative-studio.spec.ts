@@ -1,3 +1,5 @@
+import { mockModalDialogs } from '../../testing/modal-dialog';
+mockModalDialogs();
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -76,6 +78,59 @@ async function setUp(prepared: PreparedTreatment[] | Promise<PreparedTreatment[]
 }
 
 describe('Creative Studio', () => {
+  it('keeps the single-photo Mixed catalog collapsed and offers both Paint layouts in English and Turkish', async () => {
+    const { fixture, http, element, button, completeTreatment } = await setUp();
+    fixture.componentInstance.treatments.update(items=>[...items,...['landscape','portrait'].map(shape=>({
+      id:'mixed-paint-'+shape,name:'Paint',description:'',category:'mixed-frame' as const,result:null,
+      preview:'/paint-'+shape+'.jpg',preview_width:shape==='portrait'?240:360,preview_height:shape==='portrait'?360:240,
+    }))]);
+    fixture.detectChanges();
+    expect(element.querySelector('#studio-mixed-options')?.hasAttribute('hidden')).toBe(true);
+    button('Mixed').click();fixture.detectChanges();
+    expect(element.querySelectorAll('#studio-mixed-options .studio-frame-template')).toHaveLength(2);
+    await completeTreatment('mixed-paint-portrait','paint-portrait');
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos+'/creative/paint-portrait/preview');
+    TestBed.inject(I18n).select('tr');fixture.detectChanges();
+    expect(button('Karma')).toBeDefined();
+    expect(button('Klasik Paint · Yatay')).toBeDefined();
+    TestBed.inject(I18n).select('en');fixture.detectChanges();
+    button('Classic Paint · Landscape').click();
+    await completeTreatment('mixed-paint-landscape','paint-landscape');
+    expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(photos+'/creative/paint-landscape/download');
+    TestBed.inject(I18n).select('en');http.verify();fixture.destroy();
+  });
+
+  it('shows all four single-shot birthday frames and delivers the selected creative result', async () => {
+    const { fixture, http, element, button, completeTreatment, prepare } = await setUp();
+    fixture.componentInstance.treatments.update(items => [...items, ...['cake', 'colorful', 'burgundy', 'collage'].map(id => ({
+      id: 'birthday-' + id, name: id, description: '', category: 'birthday-frame' as const, result: null,
+      preview: '/birthday-' + id + '.jpg', preview_width: ['burgundy','collage'].includes(id) ? 270 : 360,
+      preview_height: ['burgundy','collage'].includes(id) ? 360 : 240,
+    }))]);
+    fixture.detectChanges();
+    button('Happy Birthday').click(); fixture.detectChanges();
+    expect(element.querySelectorAll('#studio-birthday-options .studio-frame-template')).toHaveLength(4);
+    expect(prepare).not.toHaveBeenCalledWith(expect.anything(), 'birthday-frame');
+    button('Burgundy Birthday').click(); fixture.detectChanges();
+    expect(element.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+    fixture.componentInstance.applyBirthdayName('İpek');
+
+    await completeTreatment('birthday-burgundy', 'birthday-result');
+    expect(fixture.componentInstance.treatments().find(t=>t.id==='birthday-burgundy')?.personalized_name).toBe('İpek');
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/creative/birthday-result/preview');
+    expect(element.querySelector('a[download]')?.getAttribute('href')).toBe(photos + '/creative/birthday-result/download');
+    const refreshing = fixture.componentInstance.refresh();
+    http.expectOne(photos + '/creative?asset_id=source').flush([{
+      id:'birthday-burgundy', name:'Burgundy Birthday', description:'',category:'birthday-frame',personalized_name:'Other',
+      result:{id:'other-name',kind:'creative',state:'completed',detail:''},
+      variants:[{personalized_name:'İpek',result:{id:'birthday-result',kind:'creative',state:'completed',detail:''}}],
+    }]);
+    await refreshing; fixture.detectChanges();
+    expect(element.querySelector('.photo-stage img')?.getAttribute('src')).toBe(photos + '/creative/birthday-result/preview');
+
+    http.verify(); fixture.destroy();
+  });
+
   it('keeps a completed selection when an older background preparation response arrives', async () => {
     let finish!: (results: PreparedTreatment[]) => void;
     const pending = new Promise<PreparedTreatment[]>(resolve => { finish = resolve; });

@@ -15,6 +15,7 @@ from starlette.staticfiles import StaticFiles
 
 from app.admin import LoginThrottle
 from app.admin import router as admin_router
+from app.admin_sessions import router as admin_sessions_router
 from app.ai_photos import router as legacy_effect_router
 from app.ai_worker import ai_worker
 from app.camera import CameraFailure, CameraStatus
@@ -32,13 +33,14 @@ from app.kiosk import KioskMode, kiosk_timer, router as kiosk_router
 from app.media import MEDIA_AREAS, prepare_storage
 from app.photos import router as photos_router
 from app.printing import print_worker, router as printing_router
+from app.printer_settings import router as printer_settings_router
 from app.sessions import router as sessions_router
 
 log = logging.getLogger("uvicorn.error")
 LOCAL_ORIGINS = {
     f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (4200, 8000)
 }
-SCHEMA_REVISION = "20261203_16"
+SCHEMA_REVISION = "20261218_30"
 
 
 def error_response(status: int, detail: str, messages: list[UiMessage] | None = None,
@@ -53,7 +55,10 @@ def error_response(status: int, detail: str, messages: list[UiMessage] | None = 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     engine = make_engine(settings)
-    camera = CameraManager(settings.camera_enabled, settings.data_root, settings.camera_ffmpeg_path)
+    camera = CameraManager(
+        settings.camera_enabled, settings.data_root, settings.camera_ffmpeg_path,
+        logitech_device=settings.camera_logitech_device,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -160,9 +165,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(downloads_router)
     app.include_router(delivery_admin_router)
     app.include_router(printing_router)
+    app.include_router(printer_settings_router)
     app.include_router(creative_router)
     app.include_router(legacy_effect_router)
     app.include_router(admin_router)
+    app.include_router(admin_sessions_router)
     app.include_router(kiosk_router)
     app.include_router(developer_router)
     index = settings.frontend_dir / "index.html"

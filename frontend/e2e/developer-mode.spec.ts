@@ -60,20 +60,25 @@ for (const source of ['sample', 'previous', 'imported']) {
 
 test('Administration requires sign-in before showing the temporary test controls', async ({ page }, testInfo) => {
   let signedIn = false, enabled = false;
+  let liveRemaining = 0, quotaResets = 0;
   const switches: unknown[] = [];
   await page.route('**/api/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     const json = (body: unknown) => route.fulfill({ json: body });
-    if (path === '/api/developer/status') return json({ enabled, mode: 'simulate' });
+    if (path === '/api/developer/status') return json({ enabled, mode: 'live' });
     if (path === '/api/admin/kiosk/unlock') { signedIn = true; return json({}); }
     if (path === '/api/admin/kiosk/status') return json({ enabled: true, locked: !signedIn, idle_minutes: 10,
       expires_at: signedIn ? new Date(Date.now() + 600000).toISOString() : null, os_enforcement: 'deployment_required' });
     if (path === '/api/admin/kiosk/activity') return route.fulfill({ status: 204 });
     if (path === '/api/admin/overview') return signedIn ? json({ username: 'test-operator', database: 'ready', storage: 'local', camera: 'unavailable', sessions: [] }) : route.fulfill({ status: 401, json: {} });
+    if (path === '/api/admin/developer/live-quota/reset' && signedIn && request.method() === 'POST') {
+      quotaResets++; liveRemaining = 10; return json({});
+    }
     if (path === '/api/admin/developer' && signedIn) {
       if (request.method() === 'PUT') { const body = request.postDataJSON(); switches.push(body); enabled = body.enabled; }
-      return json({ enabled, mode: 'simulate', delay: 5, outcome: 'success', real_printing: false, active_session: false,
-        live_daily_cap: 10, replay_entries: 0, replay_results: [], samples_folder: 'local samples', prints_folder: 'local test prints' });
+      return json({ enabled, mode: 'live', delay: 5, outcome: 'success', real_printing: false, active_session: false,
+        live_daily_cap: 10, live_daily_remaining: liveRemaining,
+        replay_entries: 0, replay_results: [], samples_folder: 'local samples', prints_folder: 'local test prints' });
     }
     return route.abort();
   });
@@ -88,8 +93,15 @@ test('Administration requires sign-in before showing the temporary test controls
   await expect(panel.locator('input[type=checkbox]').nth(1)).not.toBeChecked();
   await panel.locator('input[type=checkbox]').first().check();
   await expect(page.locator('.test-mode-badge')).toBeVisible();
+  const reset = panel.getByRole('button', { name: 'Reset daily live test-call allowance', exact: true });
+  await expect(panel).toContainText('Live test calls remaining today: 0');
+  await reset.click();
+  await expect(panel.getByRole('status')).toHaveText('Daily live test-call allowance reset.');
+  await expect(panel).toContainText('Live test calls remaining today: 10');
+  await expect(reset).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath('developer-settings.png'), fullPage: true });
   await panel.locator('input[type=checkbox]').first().uncheck();
   await expect(page.locator('.test-mode-badge')).toHaveCount(0);
   expect(switches).toEqual([{ enabled: true }, { enabled: false }]);
+  expect(quotaResets).toBe(1);
 });

@@ -18,6 +18,7 @@ from app.i18n import translate
 
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 FILE_FIELDS = "id,mimeType,size,trashed,parents,webContentLink,webViewLink"
+UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 
 def protect(content: bytes, *, decrypt=False) -> bytes:
@@ -95,7 +96,10 @@ def build_service(credentials):
     import httplib2
     from google_auth_httplib2 import AuthorizedHttp
     from googleapiclient.discovery import build
-    return build("drive", "v3", http=AuthorizedHttp(credentials, http=httplib2.Http(timeout=15)),
+    transport = httplib2.Http(timeout=15)
+    # Drive uses HTTP 308 without a Location header to report resumable upload progress.
+    transport.redirect_codes = transport.redirect_codes - {308}
+    return build("drive", "v3", http=AuthorizedHttp(credentials, http=transport),
                  cache_discovery=False, static_discovery=True)
 
 
@@ -355,7 +359,7 @@ class GoogleDriveStorage:
                 "appProperties": {"photobooth": "qr-delivery", "test": str(is_test).lower()}}
         try:
             self._call(lambda service: service.files().create(body=body,
-                media_body=MediaFileUpload(str(path), mimetype="image/jpeg", chunksize=8 * 1024 * 1024, resumable=True),
+                media_body=MediaFileUpload(str(path), mimetype="image/jpeg", chunksize=UPLOAD_CHUNK_BYTES, resumable=True),
                 fields="id"))
         except DeliveryFailure as exc:
             if exc.key != "qr.uploadConflict":

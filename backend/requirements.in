@@ -7,6 +7,8 @@ pydantic-settings
 httpx
 pytest
 pillow>=13,<14
+numpy>=2,<3
+opencv-python-headless>=4.10,<5
 qrcode>=8.2,<9
 google-api-python-client>=2,<3
 google-auth-oauthlib>=1,<2
