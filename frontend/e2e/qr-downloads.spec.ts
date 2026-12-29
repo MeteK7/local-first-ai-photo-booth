@@ -26,6 +26,8 @@ async function mockBooth(page: Page, options: { active?: boolean; failUpload?: b
     if (path === '/api/admin/kiosk/activity') return route.fulfill({ status: 204 });
     if (path === '/api/developer/status') return json({ enabled: false, mode: 'simulate', pending_off: false });
     if (path === '/api/admin/overview') return json({ username: 'operator', database: 'ready', camera: 'unavailable', storage: 'Local test storage', sessions: [] });
+    if (path === '/api/health/ready') return json({ database: 'ready', storage: 'ready' });
+    if (path === '/api/admin/printer/settings') return json({ printer: null, capabilities: null });
     if (path === '/api/admin/camera/settings') return json({ mode: 'auto', state: 'unavailable', active_camera: null, messages: [] });
     if (path === '/api/admin/developer') return json({ enabled: false, active_session: false, mode: 'simulate', delay: 5,
       outcome: 'success', replay_results: [], replay_entries: 0, samples_folder: 'Local samples', prints_folder: 'Local test prints' });
@@ -70,6 +72,7 @@ for (const language of ['en', 'tr'] as const) {
     const booth = await mockBooth(page);
     await page.goto('/admin');
     if (language === 'tr') await page.getByRole('button', { name: 'Türkçe', exact: true }).click();
+    await page.getByRole('tab', { name: language === 'tr' ? 'Fotoğraf Teslimi' : 'Photo Delivery', exact: true }).click();
     const panel = page.locator('app-qr-downloads');
     await expect(panel.getByText('booth@example.invalid', { exact: true })).toBeVisible();
     await expect(panel.getByRole('cell').filter({ hasText: language === 'en' ? 'In trash (link may still work)' : 'Çöp kutusunda (bağlantı hâlâ çalışabilir)' })).toBeVisible();

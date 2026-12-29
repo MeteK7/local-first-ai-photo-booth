@@ -1,0 +1,43 @@
+<div class="overview-intro">
+  <div><h2>{{ text('title') }}</h2><p>{{ text('description') }}</p></div>
+  <button type="button" class="secondary" (click)="refresh()" [disabled]="busy()"><app-report-icon name="retakes" />{{ text('refresh') }}</button>
+</div>
+<div class="health-grid" [attr.aria-busy]="busy()">
+  @for (check of checks; track check.id) {
+    <article class="health-card" [attr.data-state]="state(check.id)">
+      <div class="health-heading"><span class="health-icon"><app-report-icon [name]="check.icon" /></span><h3>{{ text(check.id) }}</h3></div>
+      <p class="health-state" role="status"><span class="status-dot" aria-hidden="true"></span>{{ status(check.id) }}</p>
+      <div class="health-details">
+        @switch (check.id) {
+          @case ('database') { <p>{{ text('databaseDescription') }}</p> }
+          @case ('camera') {
+            @if (camera(); as data) {
+              <p>{{ text('selection') }}: <strong>{{ data.mode ? i18n.text('admin.cameraSettings.' + data.mode) : text('unknown') }}</strong></p>
+              <p>{{ text('activeCamera') }}: {{ data.active_camera ? (data.model || i18n.text('admin.cameraSettings.' + data.active_camera)) : text('noCamera') }}</p>
+            }
+          }
+          @case ('printer') {
+            @if (printer(); as data) { <p>{{ data.printer || text('noPrinter') }}</p> }<p>{{ text('printerDescription') }}</p>
+          }
+          @case ('delivery') {
+            @if (delivery(); as data) {
+              <p>{{ i18n.text('qr.mode.' + data.mode) }}</p>
+              <p>Google Drive · {{ i18n.text('qr.connection.' + data.connection.state) }}@if (data.mode === 'local') { <span> · {{ text('notInUse') }}</span> }</p>
+              @if (data.connection.account && data.mode === 'google-drive') { <p>{{ data.connection.account }}</p> }
+              @if (data.mode === 'local') { <p>{{ text('localDescription') }}</p> }
+            } @else { <p>{{ text('deliveryDescription') }}</p> }
+          }
+        }
+      </div>
+      <button type="button" class="health-action" (click)="navigate.emit(check.target)">{{ text(check.id + 'Action') }}<app-report-icon name="chevron" /></button>
+    </article>
+  }
+</div>
+<section class="attention-panel" aria-labelledby="admin-attention-title">
+  <header><span class="health-icon"><app-report-icon name="shield" /></span><h3 id="admin-attention-title">{{ text('attentionTitle') }}</h3></header>
+  @for (warning of warnings(); track warning.key) {
+    <div class="attention-row"><p>{{ text(warning.key) }}</p><button type="button" class="secondary" (click)="navigate.emit(warning.section)">{{ text('review') }}<app-report-icon name="chevron" /></button></div>
+  } @empty { <p class="attention-empty">{{ text(busy() ? 'checking' : 'noWarnings') }}</p> }
+</section>
+<p class="health-footnote">{{ text('physicalCheck') }}</p>
+@if (updatedAt(); as time) { <p class="health-updated">{{ text('lastChecked') }} · {{ i18n.date(time, 'short') }}</p> }

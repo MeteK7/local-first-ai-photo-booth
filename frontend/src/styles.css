@@ -452,6 +452,8 @@ p, dt { color: var(--muted); line-height: 1.6; }
 .status-grid div { background: var(--control); border-radius: 8px; padding: 13px; }
 dd { margin: 5px 0 0; font-size: 1.13rem; font-weight: 600; }
 .storage { overflow-wrap: anywhere; }
+.shell:has(app-admin) { width: min(1440px, 100%); padding: 0 clamp(16px, 3vw, 40px) 40px; }
+body:has(app-admin) .site-header { position: sticky; top: var(--admin-banner-height, 0px); z-index: 1100; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 td, th { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; }
