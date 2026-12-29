@@ -29,6 +29,7 @@
   "admin.sessions.chartScroll": "Hourly chart; scroll horizontally to see all displayed hours",
   "admin.sessions.chartDescription": "Sessions grouped by starting hour across the selected dates, in {{timezone}}. The busiest hours are highlighted.",
   "admin.sessions.hourOfDay": "Hour of day",
+  "admin.sessions.numberOfCustomerSessions": "Number of customer sessions",
   "admin.sessions.peakUsage": "Peak usage",
   "admin.sessions.peakHourSessions": "Peak hour sessions",
   "admin.sessions.sessionCount": "{{count}} sessions",

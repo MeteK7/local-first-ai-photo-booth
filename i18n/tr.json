@@ -29,6 +29,7 @@
   "admin.sessions.chartScroll": "Saatlik grafik; gösterilen tüm saatleri görmek için yatay kaydırın",
   "admin.sessions.chartDescription": "Seçilen tarihlerdeki oturumlar {{timezone}} saat diliminde başlangıç saatine göre gruplandırılmıştır. En yoğun saatler vurgulanır.",
   "admin.sessions.hourOfDay": "Günün saati",
+  "admin.sessions.numberOfCustomerSessions": "Müşteri oturumu sayısı",
   "admin.sessions.peakUsage": "En yoğun saat",
   "admin.sessions.peakHourSessions": "En yoğun saatteki oturumlar",
   "admin.sessions.sessionCount": "{{count}} oturum",
