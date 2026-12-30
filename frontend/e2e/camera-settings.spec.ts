@@ -12,6 +12,8 @@ test('camera selection, recovery feedback and translations work on desktop and m
     if (path === '/api/admin/kiosk/status') return route.fulfill({ json: { enabled: true, locked: false,
       idle_minutes: 10, expires_at: new Date(Date.now() + 600000).toISOString(), os_enforcement: 'deployment_required' } });
     if (path === '/api/admin/kiosk/activity') return route.fulfill({ status: 204 });
+    if (path === '/api/health/ready') return route.fulfill({ json: { database: 'ready', storage: 'ready' } });
+    if (path === '/api/admin/printer/settings') return route.fulfill({ json: { printer: null, capabilities: null } });
     if (path === '/api/admin/qr/settings') return route.fulfill({ json: { mode: 'local', active_session: false,
       pending_cancellations: 0, connection: { state: 'disconnected' } } });
     if (path === '/api/admin/qr/photos') return route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 20 } });
@@ -33,6 +35,7 @@ test('camera selection, recovery feedback and translations work on desktop and m
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto('/admin');
   await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByRole('tab', { name: 'Devices', exact: true }).click();
   const camera = page.locator('app-camera-settings');
   await expect(camera.getByRole('heading', { name: 'Camera Settings' })).toBeVisible();
   await expect(camera.getByRole('radio', { name: /^Auto/ })).toBeChecked();
@@ -41,6 +44,7 @@ test('camera selection, recovery feedback and translations work on desktop and m
   await expect(camera.getByText('Camera selection saved.', { exact: false })).toBeVisible();
   await expect(camera.getByText('The selected camera is not ready.', { exact: false })).toBeVisible();
   await page.reload();
+  await page.getByRole('tab', { name: 'Devices', exact: true }).click();
   await expect(camera.getByRole('radio', { name: /^Nikon/ })).toBeChecked();
   failedSave = true;
   await camera.getByRole('radio', { name: /^Logitech/ }).click();

@@ -21,7 +21,9 @@ test('requires administrator authentication, keeps a visible mode banner and ret
     if (path === '/api/admin/overview') return locked ? route.fulfill({ status: 401, json: {} }) : json({
       username: 'test-operator', database: 'ready', storage: 'Isolated browser test', camera: 'unavailable', sessions: [] });
     if (path === '/api/admin/camera/settings') return json({ state: 'unavailable', mode: 'auto', active_camera: null, messages: [] });
-    if (path === '/api/admin/qr/settings') return json({ mode: 'local', active_session: false, pending_cancellations: 0, connection: { state: 'disconnected' } });
+    if (path === '/api/health/ready') return json({ database: 'ready', storage: 'ready' });
+    if (path === '/api/admin/printer/settings') return json({ printer: null, capabilities: null });
+    if (path === '/api/admin/qr/settings') return json({ mode: 'local', active_session: false, pending_cancellations: 0, connection: { state: 'not-authorized' } });
     if (path === '/api/admin/qr/photos') return json({ items: [], page: 1, page_size: 20, total: 0 });
     if (path === '/api/admin/developer') return json({ enabled: false, active_session: false, mode: 'simulate', replay_results: [] });
     if (path === '/api/developer/status') return json({ enabled: false, mode: 'simulate' });
@@ -46,6 +48,8 @@ test('requires administrator authentication, keeps a visible mode banner and ret
   await page.getByLabel('Password', { exact: true }).fill('browser-test-password');
   await panel.getByRole('button', { name: 'Unlock Kiosk', exact: true }).click();
   await expect(page.locator('.kiosk-maintenance')).toContainText('Unlocked · Administrator mode');
+  await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Devices', exact: true }).click();
   await expect(page.locator('app-camera-settings')).toBeVisible();
   expect(attempts).toBe(2);
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('browser-test-password');

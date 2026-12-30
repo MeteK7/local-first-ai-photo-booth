@@ -1,0 +1,65 @@
+@if (authenticated()) {
+  <nav #navigation class="admin-navigation" [attr.aria-label]="text('navigation')">
+    <div class="admin-tabs" role="tablist" [attr.aria-label]="text('navigation')" (keydown)="tabKey($event)">
+      @for (section of sections; track section.id) {
+        <button type="button" role="tab" [id]="'admin-tab-' + section.id" [attr.aria-controls]="'admin-panel-' + section.id"
+                [attr.aria-selected]="activeSection() === section.id" [tabIndex]="activeSection() === section.id ? 0 : -1"
+                (click)="selectSection(section.id)"><app-report-icon [name]="section.icon" />{{ text(section.id) }}</button>
+      }
+    </div>
+  </nav>
+}
+@if (!authenticated() || activeSection() === 'overview') {
+<header class="admin-heading">
+  <div><p class="admin-eyebrow">{{ text('workspace') }}</p><h1>{{ i18n.text('common.admin') }}</h1>
+    @if (authenticated()) { <p class="admin-account">{{ i18n.text('admin.signedIn') }} · <strong>{{ overview()!.username }}</strong></p> }
+  </div>
+  @if (authenticated()) {
+    <button type="button" class="primary admin-lock" (click)="logout()" [disabled]="busy()"><app-report-icon name="shield" />{{ i18n.text('kiosk.lock') }}</button>
+  }
+</header>
+}
+@if (error(); as errors) { <p class="error admin-error" role="alert">{{ i18n.notices(errors) }}</p> }
+@if (loading()) { <p class="admin-loading" role="status">{{ i18n.text('admin.checking') }}</p> }
+@else if (authenticated()) {
+  <div id="admin-content" class="admin-content">
+    <section id="admin-panel-overview" role="tabpanel" aria-labelledby="admin-tab-overview" [hidden]="activeSection() !== 'overview'" tabindex="0">
+      <app-admin-overview (navigate)="selectSection($event)" />
+    </section>
+    <section id="admin-panel-sessions" class="sessions-content" role="tabpanel" aria-labelledby="admin-tab-sessions" [hidden]="activeSection() !== 'sessions'" tabindex="0">
+      @if (visited().has('sessions')) { <app-recent-sessions /> }
+    </section>
+    <section id="admin-panel-devices" role="tabpanel" aria-labelledby="admin-tab-devices" [hidden]="activeSection() !== 'devices'" tabindex="0">
+      @if (visited().has('devices')) {
+        <div class="section-intro"><h2>{{ text('devices') }}</h2><p>{{ text('devicesDescription') }}</p></div>
+        <div class="settings-card"><app-camera-settings /></div>
+        <div class="settings-card"><app-printer-settings /></div>
+      }
+    </section>
+    <section id="admin-panel-delivery" role="tabpanel" aria-labelledby="admin-tab-delivery" [hidden]="activeSection() !== 'delivery'" tabindex="0">
+      @if (visited().has('delivery')) {
+        <div class="section-intro"><h2>{{ text('delivery') }}</h2><p>{{ text('deliveryDescription') }}</p></div>
+        <div class="settings-card"><app-qr-downloads /></div>
+      }
+    </section>
+    <section id="admin-panel-maintenance" role="tabpanel" aria-labelledby="admin-tab-maintenance" [hidden]="activeSection() !== 'maintenance'" tabindex="0">
+      @if (visited().has('maintenance')) {
+        <div class="section-intro"><h2>{{ text('maintenance') }}</h2><p>{{ text('maintenanceDescription') }}</p></div>
+        <div class="settings-card"><app-developer-settings /></div>
+        <section class="settings-card diagnostics" aria-labelledby="admin-diagnostics-title">
+          <h2 id="admin-diagnostics-title">{{ text('diagnostics') }}</h2><p>{{ text('diagnosticsDescription') }}</p>
+          <dl><div><dt>{{ i18n.text('admin.storage') }}</dt><dd><code>{{ overview()!.storage }}</code></dd></div>
+            <div><dt>{{ i18n.text('admin.signedIn') }}</dt><dd>{{ overview()!.username }}</dd></div></dl>
+          <div class="actions"><button class="secondary" type="button" (click)="selectSection('overview')">{{ text('openHealth') }}</button>
+            <button class="secondary" type="button" (click)="logout()" [disabled]="busy()">{{ i18n.text('admin.signOut') }}</button></div>
+        </section>
+        <div class="settings-card kiosk-settings"><app-kiosk-controls /></div>
+      }
+    </section>
+  </div>
+} @else {
+  <div class="admin-authentication"><app-kiosk-controls (unlocked)="ngOnInit()" />
+    <p>{{ i18n.text('kiosk.authenticate') }}</p>
+    @if (error()) { <button type="button" class="secondary" (click)="ngOnInit()">{{ i18n.text('admin.sessions.retry') }}</button> }
+  </div>
+}

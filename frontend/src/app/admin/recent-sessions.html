@@ -47,22 +47,25 @@
     <section class="activity-card" aria-labelledby="customer-activity-title">
       <header class="card-heading"><div><h3 id="customer-activity-title">{{ text('customerActivity') }}</h3><p>{{ text('activityDescription') }}</p></div><span class="hourly-label">{{ text('hourlyUsage') }}</span></header>
       <div class="chart-scroll" tabindex="0" [attr.aria-label]="text('chartScroll')">
-        <svg class="activity-chart" [attr.viewBox]="'0 0 ' + chartWidth() + ' 292'" [style.min-width.px]="chartMinimum()" role="img" aria-labelledby="activity-chart-title activity-chart-description">
+        <svg class="activity-chart" [attr.viewBox]="'0 0 ' + (chartWidth() + 24) + ' 292'" [style.min-width.px]="chartMinimum() + 24" role="img" aria-labelledby="activity-chart-title activity-chart-description">
           <title id="activity-chart-title">{{ text('customerActivity') }}</title>
           <desc id="activity-chart-description">{{ text('chartDescription', { timezone: data.timezone }) }}</desc>
-          @for (tick of chartTicks(); track tick) {
-            <line x1="48" [attr.x2]="chartWidth() - 12" [attr.y1]="barY(tick)" [attr.y2]="barY(tick)" class="grid-line" />
-            <text x="37" [attr.y]="barY(tick) + 4" text-anchor="end" class="axis-label">{{ i18n.number(tick) }}</text>
-          }
-          @for (bucket of visibleHours(); track bucket.hour) {
-            <g [class.peak-bar]="data.peak_hours.includes(bucket.hour)">
-              <title>{{ interval(bucket.hour) }} · {{ text('sessionCount', { count: bucket.sessions }) }}</title>
-              <rect [attr.x]="barX(bucket.hour)" [attr.y]="barY(bucket.sessions)" [attr.width]="barWidth()" [attr.height]="232 - barY(bucket.sessions)" rx="3" class="usage-bar" />
-              <text [attr.x]="barX(bucket.hour) + barWidth() / 2" [attr.y]="barY(bucket.sessions) - 10" text-anchor="middle" class="bar-count">{{ i18n.number(bucket.sessions) }}</text>
-              <text [attr.x]="barX(bucket.hour) + barWidth() / 2" y="254" text-anchor="middle" class="axis-label">{{ hourLabel(bucket.hour) }}</text>
-            </g>
-          }
-          <text [attr.x]="chartWidth() / 2" y="283" text-anchor="middle" class="axis-label">{{ text('hourOfDay') }}</text>
+          <text x="14" y="140" transform="rotate(-90 14 140)" text-anchor="middle" class="axis-label">{{ text('numberOfCustomerSessions') }}</text>
+          <g transform="translate(24 0)">
+            @for (tick of chartTicks(); track tick) {
+              <line x1="48" [attr.x2]="chartWidth() - 12" [attr.y1]="barY(tick)" [attr.y2]="barY(tick)" class="grid-line" />
+              <text x="37" [attr.y]="barY(tick) + 4" text-anchor="end" class="axis-label">{{ i18n.number(tick) }}</text>
+            }
+            @for (bucket of visibleHours(); track bucket.hour) {
+              <g [class.peak-bar]="data.peak_hours.includes(bucket.hour)">
+                <title>{{ interval(bucket.hour) }} · {{ text('sessionCount', { count: bucket.sessions }) }}</title>
+                <rect [attr.x]="barX(bucket.hour)" [attr.y]="barY(bucket.sessions)" [attr.width]="barWidth()" [attr.height]="232 - barY(bucket.sessions)" rx="3" class="usage-bar" />
+                <text [attr.x]="barX(bucket.hour) + barWidth() / 2" [attr.y]="barY(bucket.sessions) - 10" text-anchor="middle" class="bar-count">{{ i18n.number(bucket.sessions) }}</text>
+                <text [attr.x]="barX(bucket.hour) + barWidth() / 2" y="254" text-anchor="middle" class="axis-label">{{ hourLabel(bucket.hour) }}</text>
+              </g>
+            }
+            <text [attr.x]="chartWidth() / 2" y="283" text-anchor="middle" class="axis-label">{{ text('hourOfDay') }}</text>
+          </g>
         </svg>
       </div>
       <div class="peak-summary">
