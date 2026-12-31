@@ -1,0 +1,37 @@
+:host { display: block; min-width: 0; --admin-bg: #101a29; --admin-card: #172438; --admin-line: #34485f; --admin-muted: #afc2db; --admin-accent: #b9d4ff; }
+.admin-navigation { position: sticky; top: var(--admin-header-height, 74px); z-index: 100; padding: 8px 0; background: #182130; border-bottom: 1px solid var(--admin-line); }
+.admin-tabs { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: 4px; touch-action: pan-x pan-y; }
+.admin-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; flex: 1 0 auto; min-width: 128px; min-height: 56px; padding: 12px 20px; white-space: nowrap; color: var(--admin-muted); background: transparent; border: 1px solid transparent; border-radius: 8px; font-weight: 600; }
+.admin-tabs button:focus-visible { outline-offset: -3px; }
+.admin-tabs button:hover { background: #213149; color: #edf4ff; }
+.admin-tabs button[aria-selected=true] { color: #e7f1ff; background: #263e5f; border-color: #7398cb; box-shadow: inset 0 -3px #b9d4ff; }
+.admin-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; padding-block: 28px; }
+.admin-heading h1 { font-size: clamp(1.7rem, 3.8vw, 2.25rem); line-height: 1.2; letter-spacing: -.035em; margin: 4px 0 8px; }
+.admin-eyebrow { color: var(--admin-muted); text-transform: uppercase; font-size: .7rem; font-weight: 650; letter-spacing: .15em; margin: 0; }
+.admin-account { font-size: .85rem; margin: 0; color: var(--admin-muted); }
+.admin-account strong { color: #e2edfc; font-weight: 550; }
+.admin-lock { gap: 10px; max-width: 100%; text-align: center; font-size: .85rem; }
+.admin-content > [hidden] { display: none !important; }
+.admin-content > section { min-width: 0; }
+.admin-content > section:not(#admin-panel-overview) { padding-block-start: 24px; }
+.section-intro { margin-bottom: 20px; }
+.section-intro h2 { font-size: 1.3rem; margin: 0 0 7px; }
+.section-intro p { margin: 0; max-width: 70ch; font-size: .9rem; color: var(--admin-muted); }
+.settings-card { min-width: 0; padding: clamp(18px, 2.5vw, 28px); margin-bottom: 20px; border: 1px solid var(--admin-line); border-radius: 12px; background: var(--admin-card); }
+.settings-card > :is(app-camera-settings, app-printer-settings, app-qr-downloads, app-developer-settings) { display: grid; gap: 16px; padding: 0; margin: 0; border: 0; min-width: 0; }
+.sessions-content > app-recent-sessions { margin-block-start: 0; }
+.diagnostics h2 { margin: 0 0 8px; }
+.diagnostics p { color: var(--admin-muted); font-size: .9rem; }
+.diagnostics dl { display: grid; gap: 18px; margin-block: 24px; }
+.diagnostics dt { font-size: .8rem; }
+.diagnostics dd { font-size: .95rem; font-weight: 500; }
+.diagnostics code { overflow-wrap: anywhere; font-size: .85rem; }
+.admin-loading, .admin-error { padding: 18px; border: 1px solid var(--admin-line); border-radius: 8px; background: var(--admin-card); }
+.admin-authentication { max-width: 760px; }
+.kiosk-settings > app-kiosk-controls { margin: 0; }
+@media (max-width: 620px) {
+  .admin-heading { padding-block: 20px; gap: 16px; }
+  .admin-tabs button { flex-grow: 0; padding-inline: 18px; }
+  .admin-tabs app-report-icon { display: none; }
+  .admin-lock { width: 100%; }
+}

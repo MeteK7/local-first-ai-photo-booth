@@ -8,6 +8,9 @@ import { Component, input } from '@angular/core';
 export class ReportIcon {
   readonly name = input('image');
   protected readonly paths: Record<string, string> = {
+    database: 'M3 6a9 3 0 1 0 18 0 9 3 0 1 0-18 0 M3 6v12a9 3 0 0 0 18 0V6 M3 12a9 3 0 0 0 18 0',
+    settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z',
+    shield: 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7z M8 12l3 3 5-6',
     customers: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
     photography: 'M14.5 4h-5L7 7H3v13h18V7h-4z M12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7',
     completed: 'M21 11.1V12a9 9 0 1 1-5.3-8.2 M21 4 12 13l-3-3',

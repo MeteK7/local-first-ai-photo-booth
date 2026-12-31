@@ -71,6 +71,10 @@ test('Administration requires sign-in before showing the temporary test controls
       expires_at: signedIn ? new Date(Date.now() + 600000).toISOString() : null, os_enforcement: 'deployment_required' });
     if (path === '/api/admin/kiosk/activity') return route.fulfill({ status: 204 });
     if (path === '/api/admin/overview') return signedIn ? json({ username: 'test-operator', database: 'ready', storage: 'local', camera: 'unavailable', sessions: [] }) : route.fulfill({ status: 401, json: {} });
+    if (path === '/api/health/ready') return json({ database: 'ready', storage: 'ready' });
+    if (path === '/api/admin/camera/settings') return json({ state: 'unavailable', mode: 'auto', active_camera: null, capture: false });
+    if (path === '/api/admin/printer/settings') return json({ printer: null, capabilities: null });
+    if (path === '/api/admin/qr/settings') return json({ mode: 'local', connection: { state: 'not-configured' } });
     if (path === '/api/admin/developer/live-quota/reset' && signedIn && request.method() === 'POST') {
       quotaResets++; liveRemaining = 10; return json({});
     }
@@ -89,6 +93,7 @@ test('Administration requires sign-in before showing the temporary test controls
   await page.getByLabel('Password', { exact: true }).fill('local-test-only-password');
   await page.getByRole('button', { name: 'Unlock Kiosk', exact: true }).click();
   const panel = page.locator('app-developer-settings');
+  await page.getByRole('tab', { name: 'Maintenance', exact: true }).click();
   await expect(panel).toBeVisible();
   await expect(panel.locator('input[type=checkbox]').nth(1)).not.toBeChecked();
   await panel.locator('input[type=checkbox]').first().check();
